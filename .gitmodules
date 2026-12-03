@@ -1,0 +1,3 @@
+[submodule "vendor/vrx"]
+	path = vendor/vrx
+	url = https://github.com/osrf/vrx.git
