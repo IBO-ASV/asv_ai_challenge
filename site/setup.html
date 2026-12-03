@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>環境構築 | IBO ASV AI Challenge</title><link rel="stylesheet" href="style.css"></head><body>
+<header><a class="brand" href="index.html" aria-label="IBO ASV ホーム">IBO<span> / </span>ASV</a><nav aria-label="サイト内"><a href="index.html#events">競技種目</a><a href="setup.html" aria-current="page">環境構築</a><a href="practice.html">はじめての航行</a><a href="submit.html">提出と結果確認</a></nav></header>
+<main class="guide"><p class="crumb"><a href="index.html">ホーム</a> ／ 参加ガイド</p><h1>環境構築</h1><p class="intro">まず、自分の PC に競技で使うファイルをそろえます。この手順は Ubuntu Desktop 24.04 LTS の Intel / AMD 64 ビット PC を想定しています。</p>
+<h2>始める前に用意するもの</h2>
+<ul><li>Ubuntu が動く PC とインターネット接続。学校・研究室の PC なら、使ってよい端末と Docker の利用方法を担当者に確認します。</li><li>GitHub アカウント。運営にユーザー名を伝え、開発リポジトリへの招待を承認します。ブラウザでログインし、<a href="https://github.com/IBO-ASV/asv_ai_challenge">開発リポジトリ</a>の README が見えれば準備できています。</li></ul>
+<p>Ubuntu の導入から始める方は、ディスクの内容をバックアップしてから <a href="https://ubuntu.com/tutorials/install-ubuntu-desktop">Ubuntu 公式のインストール手順</a>へ進んでください。標準の Python 操船コードで参加する場合、ROS 2 と Gazebo は競技用の Docker イメージに含まれています。ROS 2 自体を学びたい方は <a href="https://docs.ros.org/en/jazzy/Installation/Ubuntu-Install-Debs.html">ROS 2 Jazzy 公式ガイド</a>を参照できます。</p>
+<h2>1. 端末を開く</h2><p><kbd>Ctrl</kbd> + <kbd>Alt</kbd> + <kbd>T</kbd> で「端末」が開きます。以下の枠内を 1 行ずつコピーし、端末に <kbd>Ctrl</kbd> + <kbd>Shift</kbd> + <kbd>V</kbd> で貼り付け、<kbd>Enter</kbd> で実行します。次の入力を受け付ける表示に戻ったら、次の行に進みます。</p>
+<pre><code>pwd</code></pre><p><code>/home/自分のユーザー名</code> など、現在開いているフォルダーの場所が表示されます。手順の中の <code>~</code> は自分のホームフォルダーを表します。</p>
+<h2>2. 必要な道具を入れる</h2><p>自分で管理する Ubuntu PC では、次のコマンドで Git、GitHub のログイン用ツール、Python を入れます。<code>sudo</code> は管理者権限で操作する指定です。パスワードには Ubuntu のログインパスワードを入力します。入力中は文字が表示されません。</p>
+<pre><code>sudo apt update
+sudo apt install git gh python3</code></pre>
+<p>続いて <code>docker info</code> を実行します。<strong>Server</strong> 欄にバージョンが表示されたら手順 3 に進めます。新しい Ubuntu で「コマンドが見つかりません」と表示された場合は、次を実行します。</p>
+<pre><code>sudo apt install docker.io
+sudo systemctl enable --now docker
+sudo usermod -aG docker "$USER"</code></pre>
+<p>Docker グループには管理者相当の権限があるため、共有 PC では管理者に設定を依頼してください。自分の PC では Ubuntu から一度ログアウトし、再度ログインして端末を開きます。</p>
+<pre><code>docker run --rm hello-world</code></pre><p><strong>Hello from Docker!</strong> と出れば、競技プログラムから Docker を実行できます。既に Docker を導入済みで「permission denied」と出た場合は、<a href="https://docs.docker.com/engine/install/linux-postinstall/">Docker 公式のユーザー権限設定</a>を確認してください。</p>
+<h2>3. 競技ファイルを取得する</h2><p>次のコマンドで GitHub にログインします。端末の案内に従い、ブラウザで招待を受けたアカウントを選びます。</p>
+<pre><code>gh auth login --hostname github.com --git-protocol https --web
+gh auth setup-git</code></pre>
+<p>ホームフォルダーに競技用のフォルダーを作ります。<code>git clone</code> はファイル一式を取得する操作、<code>cd</code> はフォルダーを移動する操作です。</p>
+<pre><code>cd ~
+git clone --recurse-submodules https://github.com/IBO-ASV/asv_ai_challenge.git
+cd ~/asv_ai_challenge
+ls baseline.py challenge.py vendor/vrx/vrx_gz</code></pre>
+<p>2 つの Python ファイル名と VRX のフォルダーの中身が表示されれば成功です。<code>Repository not found</code> なら、ログインしたアカウントと招待を確認します。既に取得済みで VRX の中身だけが空なら、競技フォルダーで <code>git submodule update --init --recursive</code> を実行します。</p>
+<h2>4. シミュレータをダウンロードする</h2><pre><code>docker pull "$(python3 -c 'from challenge import SIM; print(SIM)')"</code></pre>
+<p>競技で指定されたバージョンを取得します。ダウンロードが完了して端末が入力待ちに戻ったら、次は標準艇を走らせます。</p>
+<div class="guide-links"><a href="index.html">← ホーム</a><a class="cta" href="practice.html">はじめての航行 →</a></div></main>
+<footer>IBO-ASV · ASV AI Challenge</footer></body></html>

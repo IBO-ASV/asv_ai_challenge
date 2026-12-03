@@ -1,0 +1,17 @@
+<!doctype html>
+<html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>提出と結果確認 | IBO ASV AI Challenge</title><link rel="stylesheet" href="style.css"></head><body>
+<header><a class="brand" href="index.html" aria-label="IBO ASV ホーム">IBO<span> / </span>ASV</a><nav aria-label="サイト内"><a href="index.html#events">競技種目</a><a href="setup.html">環境構築</a><a href="practice.html">はじめての航行</a><a href="submit.html" aria-current="page">提出と結果確認</a></nav></header>
+<main class="guide"><p class="crumb"><a href="index.html">ホーム</a> ／ 参加ガイド</p><h1>提出と結果確認</h1><p class="intro">練習で使った Python ファイルを提出すると、運営のサーバーが複数の条件で走らせて採点します。初回は標準コードのコピーで、受付から結果表示まで試せます。</p>
+<h2>1. 提出に必要なものをそろえる</h2>
+<ul><li><strong>提出サイトへの接続案内・チーム名・提出トークン</strong>を運営から受け取ります。トークンはチーム専用の認証情報です。GitHub のパスワードとは別に管理してください。</li><li><strong>Python ファイルを 1 個</strong>用意します。<a href="practice.html">航行の練習</a>で作ったファイルは、ホーム → <code>asv_ai_challenge</code> → <code>my_policy.py</code> にあります。提出上限は UTF-8 で 64 KiB です。</li></ul>
+<h2>2. 提出サイトに接続する</h2><p>運営から指定された URL をブラウザで開きます。この公開ガイドと、チーム認証が必要な提出画面は別のサイトです。</p>
+<details><summary>運営から SSH 接続を案内された場合</summary><p>SSH は自分の PC と運営サーバーをつなぐ仕組みです。案内された SSH 接続名を下の <code>LOGIN_HOST</code> と置き換え、Ubuntu の端末で実行します。運営から接続用コマンド一式が届いていれば、そちらを使ってください。</p>
+<pre><code>ssh -N -L 18080:127.0.0.1:8080 LOGIN_HOST</code></pre><p>接続中は端末を開いたまま、同じ PC のブラウザで <code>http://127.0.0.1:18080</code> を開きます。接続後に端末の表示が変わらなくても正常です。利用を終えたら端末で <kbd>Ctrl</kbd> + <kbd>C</kbd> を押します。</p></details>
+<h2>3. 定点保持のコードを提出する</h2><ol><li>「競技コードの提出」で<strong>チーム</strong>と<strong>提出トークン</strong>を入力します。</li><li>「種目」で <code>stationkeeping</code>（定点保持）を選びます。</li><li>「Python ファイル」で <code>my_policy.py</code> を選択します。下の「Python ソース」にコードが読み込まれたことを確認します。直接貼り付けても提出できます。</li><li>「提出する」を 1 回押します。「直近の提出」にチーム名と種目が表示されたら受付完了です。</li></ol>
+<h2>4. 状態とスコアを確認する</h2><p>少し待ってからページを再読み込みし、「直近の提出」の状態を確認します。</p>
+<table><thead><tr><th>状態</th><th>意味と次の操作</th></tr></thead><tbody><tr><td><code>queued</code></td><td>受付済みです。順番を待ちます。</td></tr><tr><td><code>running</code></td><td>採点中です。ブラウザを閉じてもサーバーで処理が続きます。</td></tr><tr><td><code>finished</code></td><td>採点完了です。種目別ランキングにチームの最良成績が表示されます。</td></tr><tr><td><code>failed</code></td><td>「自分の提出結果・エラーを確認」から失敗理由を確認します。</td></tr></tbody></table>
+<p>自分の提出だけを確認するには「自分の提出結果・エラーを確認」を開き、チーム名とトークンを入れて「結果を開く」を押します。結果一覧の <code>score</code> がその提出の平均点、<code>detail</code> がエラーの詳細です。手元の 1 回の練習と公式の複数試行では点数が異なることがあります。</p>
+<h2>5. 採点された航跡を見る</h2><p>結果一覧で <code>finished</code> の提出の <code>id</code> を全文コピーします。提出サイトに戻り、チーム名・トークン・「リプレイの提出 ID」を入力し、試行番号を <code>1</code> にして「リプレイを開く」を押します。リプレイ公開中の大会で利用できます。</p>
+<details><summary>提出が受け付けられないとき</summary><ul><li><code>invalid team or token</code> はチーム名とトークンの組み合わせを確認してください。</li><li><code>three submissions already pending</code> は同じチームの未完了提出が 3 件ある状態です。完了を待って提出します。</li><li>ローカルで動いても採点中に失敗したときは、他の自作ファイルへの依存や、推力以外の文字を標準出力に書いていないか確認します。診断用の文字は標準エラー出力に書けます。</li></ul></details>
+<div class="guide-links"><a href="practice.html">← はじめての航行</a><a class="cta" href="index.html#events">ほかの競技種目を見る →</a></div></main>
+<footer>IBO-ASV · ASV AI Challenge</footer></body></html>
