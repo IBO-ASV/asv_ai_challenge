@@ -18,6 +18,8 @@ from urllib.parse import parse_qs
 from wsgiref.simple_server import make_server
 
 from challenge import TASKS, run
+from scenario import HIGH_SCORE
+from submission import built
 
 STATE = Path(os.environ.get("ASV_STATE", "state")).resolve()
 LIMIT = 65536
@@ -81,6 +83,16 @@ def submit(team, token, task, code):
         return job
 
 
+def team_results(team, token):
+    with database() as db:
+        entry = db.execute("SELECT token FROM teams WHERE name=?", (team,)).fetchone()
+        if not entry or not hmac.compare_digest(entry["token"], digest(token)):
+            raise PermissionError("invalid team or token")
+        rows = db.execute("""SELECT id,task,status,score,detail FROM jobs WHERE team=?
+                          ORDER BY created DESC LIMIT 30""", (team,)).fetchall()
+    return json.dumps([dict(row) for row in rows], ensure_ascii=False)
+
+
 def work_once():
     with database() as db:
         jobs = db.execute("""SELECT id FROM jobs WHERE status IN ('running','queued')
@@ -103,9 +115,10 @@ def work_once():
                 source.write_text(job["code"])
                 source.chmod(0o644)
                 scores = []
-                for seed in seeds():
-                    attempt = folder / f"{seed}-{uuid.uuid4().hex}"
-                    scores.append(run(source, job["task"], seed, attempt)["score"])
+                with built(job["code"]) as image:
+                    for seed in seeds():
+                        attempt = folder / f"{seed}-{uuid.uuid4().hex}"
+                        scores.append(run(source, job["task"], seed, attempt, image=image)["score"])
                 score, status, detail = statistics.mean(scores), "finished", None
             except Exception as exc:
                 score, status, detail = None, "failed", type(exc).__name__ + ": " + str(exc)[:240]
@@ -121,7 +134,7 @@ def page():
     with database() as db:
         boards = []
         for task in TASKS:
-            agg, order = ("MAX", "DESC") if task == "navigation" else ("MIN", "ASC")
+            agg, order = ("MAX", "DESC") if task in HIGH_SCORE else ("MIN", "ASC")
             rows = db.execute(f"""SELECT team, {agg}(score) AS best FROM jobs WHERE task=?
                               AND season=? AND status='finished' GROUP BY team ORDER BY best {order}, team""",
                               (task, season())).fetchall()
@@ -142,14 +155,25 @@ def page():
     <label>提出トークン <input type="password" name="token" required></label>
     <label>種目 <select name="task">{options}</select></label>
     <label>Python ソース <textarea name="code" rows="10" required></textarea></label>
-    <button>提出する</button></form><h2>種目別ランキング</h2>{''.join(boards)}
+    <button>提出する</button></form><details><summary>自分の提出結果・エラーを確認</summary>
+    <form method="post" action="/results"><label>チーム <input name="team" required></label>
+    <label>提出トークン <input type="password" name="token" required></label><button>結果を開く</button>
+    </form></details><h2>種目別ランキング</h2>{''.join(boards)}
     <h2>直近の提出</h2><table><tr><th>提出 ID</th><th>チーム</th><th>種目</th><th>状態</th></tr>{jobs}</table></html>"""
 
 
 def app(env, start):
     status, content = "200 OK", ""
     try:
-        if env["PATH_INFO"] != "/":
+        if env["PATH_INFO"] == "/results" and env["REQUEST_METHOD"] == "POST":
+            size = int(env.get("CONTENT_LENGTH") or 0)
+            if not 0 < size <= 4096:
+                raise ValueError("invalid request size")
+            fields = parse_qs(env["wsgi.input"].read(size).decode(), max_num_fields=2)
+            data = team_results(*(fields.get(k, [""])[0] for k in ("team", "token")))
+            start(status, [("Content-Type", "application/json"), ("Cache-Control", "no-store")])
+            return [data.encode()]
+        elif env["PATH_INFO"] != "/":
             status = "404 Not Found"
         elif env["REQUEST_METHOD"] == "GET":
             content = page()

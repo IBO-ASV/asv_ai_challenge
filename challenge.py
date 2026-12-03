@@ -8,6 +8,7 @@ from pathlib import Path
 import select
 import subprocess
 import tempfile
+import threading
 import time
 import uuid
 
@@ -35,7 +36,15 @@ def receive(stream, deadline, limit):
     raise ValueError("protocol message too large")
 
 
-def action(raw):
+def action(raw, task=None):
+    if task == "perception" and isinstance(raw, dict):
+        if set(raw) != {"type", "latitude", "longitude"} or raw["type"] not in (
+                "mb_marker_buoy_red", "mb_marker_buoy_green", "mb_marker_buoy_black"):
+            raise ValueError("invalid landmark report")
+        for field, limit in (("latitude", 90), ("longitude", 180)):
+            if type(raw[field]) not in (int, float) or not -limit <= raw[field] <= limit:
+                raise ValueError("invalid landmark coordinates")
+        return raw
     if not isinstance(raw, list) or len(raw) != 2:
         raise ValueError("expected [left, right] thrust")
     for value in raw:
@@ -61,37 +70,92 @@ def container(args, log):
 
 
 def send(proc, value):
-    proc.stdin.write((json.dumps(value, allow_nan=False) + "\n").encode())
-    proc.stdin.flush()
+    payload = memoryview((json.dumps(value, allow_nan=False) + "\n").encode())
+    os.set_blocking(proc.stdin.fileno(), False)
+    deadline = time.monotonic() + 2
+    while payload:
+        left = deadline - time.monotonic()
+        if left <= 0 or not select.select([], [proc.stdin], [], left)[1]:
+            raise TimeoutError("container did not consume its input")
+        count = os.write(proc.stdin.fileno(), payload[:4096])
+        payload = payload[count:]
 
 
-def run(policy, task, seed, output):
+@contextlib.contextmanager
+def participant(policy, image=None, log_path=None):
     policy = Path(policy).resolve(strict=True)
-    output.mkdir(parents=True, exist_ok=False)
+    program = ["--pull=never", "--", image] if image else [
+        "-v", f"{policy}:/policy.py:ro", "--entrypoint", "/usr/bin/python3",
+        SIM, "-I", "-B", "-u", "/policy.py",
+    ]
+    with container([
+        "--network=none", "--read-only", "--cap-drop=ALL", "--security-opt=no-new-privileges",
+        "--user=65534:65534", "--pids-limit=48", "--memory=256m", "--memory-swap=256m",
+        "--cpus=1", "--tmpfs=/tmp:size=16m,noexec,nosuid",
+        "-e", "HOME=/tmp", "-e", "ROS_HOME=/tmp/ros", *program,
+    ], subprocess.PIPE) as proc:
+        tail = bytearray()
+
+        def drain():
+            for block in iter(lambda: proc.stderr.read(8192), b""):
+                tail.extend(block)
+                del tail[:-16384]
+
+        reader = threading.Thread(target=drain, daemon=True)
+        reader.start()
+        try:
+            yield proc
+        finally:
+            # The outer container manager removes the process on exit.
+            proc.stdin.close()
+            reader.join(timeout=0.3)
+            if log_path is not None:
+                log_path.write_bytes(bytes(tail))
+
+
+def response(controller, obs, deadline, task):
+    send(controller, obs)
+    return action(receive(controller.stdout, min(deadline, time.monotonic() + 2), 256), task)
+
+
+@contextlib.contextmanager
+def simulator(task, seed, output):
     with tempfile.TemporaryDirectory() as tmp, contextlib.ExitStack() as stack:
         trial = Path(tmp)
         world, chart = generate(task, seed, trial)
-        (trial / "chart.json").write_text(json.dumps(chart))
+        (trial / "chart.json").write_text(json.dumps({"task": task, "goals": chart, "seed": seed}))
         launch = (
             "set -e; source /opt/ros_gz_ws/install/setup.bash; source /ws/install/setup.bash; "
             "export GZ_CONFIG_PATH=${GZ_CONFIG_PATH:-}:/usr/share/gz; "
-            'ros2 launch vrx_gz competition.launch.py "world:=/trial/$1" headless:=True '
+            'if test "$1" = perception_task; then python3 /camera_setup.py; fi; '
+            'config=(); if test -f /trial/boats.yaml; then config=(config_file:=/trial/boats.yaml); fi; '
+            'ros2 launch vrx_gz competition.launch.py "${config[@]}" "world:=/trial/$1" headless:=True '
             'competition_mode:=True extra_gz_args:=--headless-rendering >&2 & '
             'exec python3 -u /bridge.py'
         )
         sim_log = stack.enter_context((output / "simulator.log").open("wb"))
-        controller = stack.enter_context(container([
-            "--network=none", "--read-only", "--cap-drop=ALL", "--security-opt=no-new-privileges",
-            "--user=65534:65534", "--pids-limit=48", "--memory=256m", "--memory-swap=256m",
-            "--cpus=1", "--tmpfs=/tmp:size=16m,noexec,nosuid", "-v", f"{policy}:/policy.py:ro",
-            "--entrypoint", "/usr/bin/python3", SIM, "-I", "-B", "-u", "/policy.py",
-        ], subprocess.DEVNULL))
         sim = stack.enter_context(container([
             "--shm-size=512m", "-e", "LIBGL_ALWAYS_SOFTWARE=1",
+            "-e", "ROS_AUTOMATIC_DISCOVERY_RANGE=LOCALHOST", "-e", f"GZ_PARTITION={uuid.uuid4().hex}",
             "-v", "ibo-vrx-fuel:/root/.gz/fuel", "-v", f"{trial}:/trial:ro",
-            "-v", f"{ROOT / 'bridge.py'}:/bridge.py:ro", "--entrypoint", "/bin/bash",
+            "-v", f"{ROOT / 'bridge.py'}:/bridge.py:ro", "-v", f"{ROOT / 'mission.py'}:/mission.py:ro",
+            "-v", f"{ROOT / 'camera_setup.py'}:/camera_setup.py:ro",
+            "--entrypoint", "/bin/bash",
             SIM, "-c", launch, "bash", world.stem,
         ], sim_log))
+        yield sim
+
+
+def run(policy, task, seed, output, opponent=None, image=None):
+    if opponent and task != "regatta":
+        raise ValueError("--opponent requires regatta")
+    output.mkdir(parents=True, exist_ok=False)
+    with contextlib.ExitStack() as stack:
+        controller = stack.enter_context(participant(policy, image, output / "participant.log"))
+        if task == "regatta":
+            rival = stack.enter_context(participant(opponent or ROOT / "baseline.py",
+                                                   log_path=output / "opponent.log"))
+        sim = stack.enter_context(simulator(task, seed, output))
         deadline = time.monotonic() + 1800
         steps = 0
         with (output / "replay.jsonl").open("w") as replay:
@@ -105,10 +169,14 @@ def run(policy, task, seed, output):
                     (output / "result.json").write_text(json.dumps(result, allow_nan=False))
                     return result
                 obs = msg["observation"]
-                send(controller, obs)
-                command = action(receive(controller.stdout, min(deadline, time.monotonic() + 2), 256))
-                send(sim, command)
-                replay.write(json.dumps({"observation": obs, "action": command}) + "\n")
+                command = response(controller, obs, deadline, task)
+                msg["action"] = command
+                if task == "regatta":
+                    msg["opponent_action"] = response(rival, msg["opponent"], deadline, task)
+                    send(sim, [command, msg["opponent_action"]])
+                else:
+                    send(sim, command)
+                replay.write(json.dumps(msg) + "\n")
                 steps += 1
 
 
@@ -117,7 +185,9 @@ if __name__ == "__main__":
     parser.add_argument("task", choices=TASKS)
     parser.add_argument("--seed", type=int, default=1)
     parser.add_argument("--policy", type=Path, default=ROOT / "baseline.py")
+    parser.add_argument("--opponent", type=Path)
+    parser.add_argument("--controller-image", help="local OCI image with a JSON-lines entrypoint")
     parser.add_argument("--output", type=Path, required=True)
     args = parser.parse_args()
-    print(json.dumps(run(args.policy, args.task, args.seed, args.output)))
+    print(json.dumps(run(args.policy, args.task, args.seed, args.output, args.opponent, args.controller_image)))
 

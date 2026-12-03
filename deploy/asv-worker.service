@@ -1,0 +1,14 @@
+[Unit]
+Description=IBO ASV competition simulation worker
+After=asv-portal.service
+
+[Service]
+WorkingDirectory=%h/asv_ai_challenge
+EnvironmentFile=-%h/.config/asv-challenge/environment
+ExecStart=/usr/bin/sg docker -c "exec /usr/bin/python3 portal.py worker"
+Restart=on-failure
+RestartSec=3
+UMask=0077
+
+[Install]
+WantedBy=default.target

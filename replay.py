@@ -9,7 +9,8 @@ def render(source, target):
     for line in source.read_text().splitlines():
         row = json.loads(line)
         o = row["observation"]
-        frames.append([o["elapsed"], *o["gps"], o["yaw"], *row["action"]])
+        thrust = row["action"] if isinstance(row["action"], list) else [0, 0]
+        frames.append([o["elapsed"], *(o["gps"] or row["position"]), o["yaw"], *thrust])
     if not frames:
         raise ValueError("empty replay")
     payload = json.dumps(frames, allow_nan=False).replace("<", "\\u003c")

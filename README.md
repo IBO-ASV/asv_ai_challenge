@@ -23,8 +23,13 @@ python3 replay.py runs/practice-1/replay.jsonl runs/practice-1/replay.html
 |stationkeeping|指定位置・方位を維持|VRX の平均姿勢誤差が小さい順|
 |wayfinding|指定された複数の位置・方位へ航行|VRX の各目標への最小誤差の平均が小さい順|
 |navigation|公開海図のゲートを順に通過|VRX のゲート・連続通過・衝突を加味した得点が大きい順|
+|perception|カメラに映ったブイの種別と緯度経度を報告|VRX の平均位置誤差が小さい順|
+|regatta|同じ水面で 2 艇が 3 地点を順に通過|通過地点数と完走時刻から求めた相手との点差が大きい順|
+|survey|12 区画を航行して模擬音響測深値を取得|カバー率と水深の推定誤差に基づく得点が大きい順|
+|delivery|積込・荷卸地点で半径 3 m 以内に 3 秒滞在|荷役 1 回につき 100 点、衝突 1 回につき 10 点減点|
+|gnss_dropout|GNSS が周期的に途切れる条件で定点保持|VRX の平均姿勢誤差が小さい順|
 
-同一種目・評価シード集合で全試行の算術平均を取り、チームの最良提出をランキングに表示します。途中失敗や規定外の応答は採点失敗です。定点保持のように終了時刻まで継続する種目では、制限時間到達も VRX の正常な終了条件です。シードで風向・風速・風の乱数系列が変わります。ゲート種目ではコースの向きも変わります。物理演算やセンサの並列実行に由来するばらつきは残ります。
+同一種目・評価シード集合で全試行の算術平均を取り、チームの最良提出をランキングに表示します。途中失敗や規定外の応答は採点失敗です。定点保持のように終了時刻まで継続する種目では、制限時間到達も VRX の正常な終了条件です。シードで風向・風速・波の方向・周期・ゲイン、目標位置、認識対象の位置が変わります。ゲート種目ではコースの向きも変わります。物理演算やセンサの並列実行に由来するばらつきは残ります。
 
 ## 操船インターフェース
 
@@ -40,9 +45,22 @@ python3 replay.py runs/practice-1/replay.jsonl runs/practice-1/replay.html
 [90,110]
 ```
 
-ROS 側は /wamv/sensors/gps/gps/fix、/wamv/sensors/imu/imu/data、種目別の VRX 目標トピックを購読します。推力は /wamv/thrusters/{left,right}/thrust に Float64 で配信します。採点は運営側が /vrx/task/info で受け取る最終値に従います。参加者コンテナはネットワークを無効化し、読み取り専用ファイルシステム、1 CPU、256 MiB、48 プロセスに制限します。
+認識種目では rgb に 96×64 ピクセル、RGB 8 bit の前方カメラ画像を Base64 で格納します。報告は {"type":"mb_marker_buoy_red","latitude":-33.72,"longitude":150.67} の形式です。red、green、black の 3 色を採点し、標準コードは赤・緑を識別します。報告を送らないステップは通常の推力応答を返します。
+
+認識用の cloud_xyz_m は LiDAR センサ座標系の反射点を最大 192 個収めます。gnss_dropout は 40 秒周期の 12〜26 秒に gps が null になります。regatta の traffic は相手艇の緯度経度です。ポータルでは標準艇と対戦します。ローカルでは `--opponent another_policy.py` で相手を変更できます。
+
+survey の sounder_depth_m はシードに応じた水深分布に観測雑音を加えた模擬測深値です。各区画中心から 4 m 以内の観測値を平均し、得点を 100 × カバー率 / (1 + 水深 RMSE) − 5 × 衝突回数で計算します。delivery の cargo は積載の有無です。船体質量と慣性は荷役中も一定です。
+
+ROS 側は /wamv/sensors/gps/gps/fix、/wamv/sensors/imu/imu/data、種目別の VRX 目標トピックを購読します。推力は /wamv/thrusters/{left,right}/thrust に Float64 で配信します。VRX 種目は /vrx/task/info の最終値を使い、対戦・測量・輸送は運営側ブリッジで追加指標を計算します。参加者コンテナはネットワークを無効化し、読み取り専用ファイルシステム、1 CPU、256 MiB、48 プロセスに制限します。
 
 ## 提出サイトを運営する
+
+ROS 2 ノードとして開発する場合、同梱のコンテナで asv_interfaces をビルドできます。ノードは /asv/observation の BoatObservation を購読し、同じ sequence を持つ BoatCommand を /asv/command に返します。カメラ画像・LiDAR・GNSS の欠損状態も型付きメッセージに含まれます。ros2/controller.py を自分のノードに置き換えられます。
+
+```bash
+docker build -t ibo-ros-participant -f ros2/Dockerfile .
+python3 challenge.py stationkeeping --controller-image ibo-ros-participant --output runs/ros-1
+```
 
 ```bash
 # 各端末で同じ作業ディレクトリと環境変数を使用
@@ -60,11 +78,43 @@ register が発行する提出トークンをチームに渡します。Web サ�
 
 ## 開発・検証
 
+MS-7C71 では user systemd の asv-portal と asv-worker で運用できます。配置先は ~/asv_ai_challenge です。次のコマンドで有効化します。
+
+```bash
+systemctl --user enable --now "$PWD/deploy/asv-portal.service" "$PWD/deploy/asv-worker.service"
+```
+
+ワーカーは提出されたソースと運営側の固定 Dockerfile から隔離評価用イメージを作成します。同じ形式のビルドコンテキストを手元に保存できます。
+
+```bash
+python3 submission.py baseline.py baseline.tar
+docker build -t ibo-reference - < baseline.tar
+```
+
+試行結果から種目別の平均・中央値・標準偏差・最悪値、航行距離、平均絶対推力を集計できます。`--dataset` を付けると観測・操作ペアを JSONL で出力します。非公開問題の試行は運営側で保管してください。
+
+```bash
+python3 benchmark.py runs/practice-1 --dataset runs/practice-data.jsonl
+```
+
+training.py は定点保持の Gymnasium 環境です。Gymnasium 1.2.3 と NumPy をインストールした Linux 環境で動きます。reset で新しい VRX を起動し、step で正規化した左右推力（−1〜1）を送ります。観測は目標までの東・北距離、方位の sin・cos、目標方位差、ヨー角速度の 6 要素です。Gazebo は実時間進行で、学習側の 1 ステップの応答期限は 10 秒です。
+
+```python
+from training import StationkeepingEnv
+
+env = StationkeepingEnv()
+try:
+    obs, info = env.reset(seed=1)
+    obs, reward, terminated, truncated, info = env.step([0.15, 0.15])
+finally:
+    env.close()
+```
+
 ```bash
 python3 -m unittest -v
 ```
 
-単体テストではシナリオ、操船、通信制限、提出から順位集計、リプレイ出力を確認します。Gazebo を含む結合試験には上記ローカル実行コマンドを使用してください。上流のモデル・プラグインの出典とライセンスは vendor/vrx 内にあります。
+単体テストではシナリオ、操船、通信制限、提出から順位集計、リプレイ出力を確認します。全種目の Gazebo 結合試験は ASV_LIVE_TEST=1 python3 -m unittest -v test_integration で実行します。試験用の採点時間は各 25 秒、本番の時間は上流の競技設定に従います。上流のモデル・プラグインの出典とライセンスは vendor/vrx 内にあります。
 
-この版の対象は Basic 操船競技です。共有構想のうち、専用の画像・点群認識競技、複数艇対戦、実船接続、クラウド常設運用および実大会の開催はこの版の実装範囲外です。
+実船との接続、Unity バックエンド、複数ホストにまたがるクラウド配備、実大会開催は未検証です。大会用ドメイン、実船の機種・センサ・推進器の仕様、予算と運営体制は主催者が決定する事項です。
 

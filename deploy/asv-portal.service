@@ -1,0 +1,12 @@
+[Unit]
+Description=IBO ASV competition portal
+
+[Service]
+WorkingDirectory=%h/asv_ai_challenge
+EnvironmentFile=-%h/.config/asv-challenge/environment
+ExecStart=/usr/bin/python3 portal.py serve
+Restart=on-failure
+UMask=0077
+
+[Install]
+WantedBy=default.target
