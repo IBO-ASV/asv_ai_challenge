@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="description" content="VRX と ROS 2 を使った無人水上艇の自律航行競技。競技種目、標準艇の航跡、採点結果を掲載。">
+<title>IBO ASV AI Challenge</title><link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header><a class="brand" href="#">IBO<span> / </span>ASV</a><nav><a href="#events">競技種目</a><a href="#score">採点結果</a><a href="#entry">参加方法</a></nav></header>
+<main><section class="hero"><div><h1>ASV AI<br>Challenge<span>.</span></h1><p class="lead">無人水上艇の自律航行競技</p><p>ROS 2 と Gazebo 上で標準艇 WAM-V を操船し、同じ条件で認識・航行・制御の性能を競います。</p><a class="cta" href="#events">競技種目を見る ↓</a></div>
+<figure><figcaption><strong>定点保持の航跡</strong><span>VRX / WAM-V</span></figcaption><canvas id="plot" width="720" height="410" aria-label="実際のシミュレーションで記録した標準艇の航跡"></canvas><div class="play"><button id="play" type="button">再生</button><input id="position" type="range" min="0" value="0" aria-label="リプレイ時刻"><output id="time"></output></div><p class="caption">目標を原点とする東・北座標（m）。十字は目標、橙の点は艇の位置です。</p></figure></section>
+<section id="events"><h2>競技種目</h2><div class="events">
+<article><h3>定点保持</h3><p>風や波を受けながら、指定位置と方位を維持します。</p></article>
+<article><h3>ウェイポイント航行</h3><p>複数の目標姿勢に接近し、それぞれの最小誤差を競います。</p></article>
+<article><h3>ゲート航行</h3><p>ブイの間を決められた順序で通過し、連続通過で加点します。</p></article>
+<article><h3>ブイ認識</h3><p>前方カメラと LiDAR 点群からブイの種別と緯度・経度を報告します。</p></article>
+<article><h3>2 艇対戦</h3><p>同じ水面を走る相手艇と、チェックポイントの通過数と完走時刻を競います。</p></article>
+<article><h3>深浅測量</h3><p>12 区画を航行し、模擬測深値から得た水深と調査範囲を評価します。</p></article>
+<article><h3>物資輸送</h3><p>積込・荷卸地点に着き、指定時間だけ留まって荷役を完了します。</p></article>
+<article><h3>GNSS 欠損</h3><p>測位が途切れる区間で IMU を使い、定点保持を続けます。</p></article></div></section>
+<section id="score"><h2>標準艇の採点結果</h2><p>ブイ認識の公開練習 3 試行。VRX が計算した位置誤差は小さいほど高順位です。</p><table><thead><tr><th>チーム</th><th>シード 1</th><th>シード 2</th><th>シード 3</th><th>平均</th></tr></thead><tbody id="scores"></tbody></table></section>
+<section id="entry"><h2>参加方法</h2><ol><li>運営から開発リポジトリへのアクセスと提出トークンを受け取ります。</li><li>Linux と Docker を用意し、標準コードでローカル競技を実行します。</li><li>操船コードを変更し、運営が案内する提出サイトで結果を確認します。</li></ol><pre>python3 challenge.py stationkeeping --seed 1 \
+  --policy baseline.py --output runs/practice-1</pre>
+<p>実船接続は Njord の ROS 2 ワークスペースを対象としています。<a href="https://github.com/IBO-ASV/njord2026_ws">Njord 実船ソフトウェア ↗</a></p></section>
+</main><footer>IBO-ASV · ASV AI Challenge</footer><script src="demo.js"></script><script src="viewer.js"></script></body></html>

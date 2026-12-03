@@ -29,6 +29,8 @@ def main():
     publisher = node.create_publisher(BoatObservation, "/asv/observation", 1)
     replies = {}
     sequence = 0
+    previous = None
+    surge = 0.0
 
     def accept(msg):
         if msg.sequence == sequence:
@@ -64,6 +66,23 @@ def main():
             cmd = replies.pop(sequence)
             action = ({"type": cmd.landmark_type, "latitude": cmd.latitude, "longitude": cmd.longitude}
                       if cmd.landmark_type else [cmd.left_newtons, cmd.right_newtons])
+            if cmd.velocity_mode:
+                # This controller belongs to the simulated WAM-V. Njord closes
+                # its own velocity loop using filtered odometry on the boat.
+                if raw["gps"] and (previous is None or obs.elapsed > previous[0]):
+                    t = obs.elapsed
+                    lat, lon = raw["gps"]
+                    if previous is not None:
+                        dt = t-previous[0]
+                        east = 111195*(lon-previous[2])*math.cos(math.radians(lat))
+                        north = 111195*(lat-previous[1])
+                        surge = (east*math.cos(obs.yaw)+north*math.sin(obs.yaw))/dt
+                    previous = t, lat, lon
+                if not all(math.isfinite(v) for v in (cmd.surge_mps,cmd.yaw_rate_rps)):
+                    raise ValueError("nonfinite velocity setpoint")
+                forward = 200*(cmd.surge_mps-surge)
+                turn = 180*(cmd.yaw_rate_rps-obs.yaw_rate)
+                action = [max(-1000,min(1000,v)) for v in (forward-turn,forward+turn)]
             print(json.dumps(action, allow_nan=False), flush=True)
     finally:
         program.terminate()

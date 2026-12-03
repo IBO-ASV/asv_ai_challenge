@@ -20,6 +20,7 @@ from wsgiref.simple_server import make_server
 from challenge import TASKS, run
 from scenario import HIGH_SCORE
 from submission import built
+from replay import render
 
 STATE = Path(os.environ.get("ASV_STATE", "state")).resolve()
 LIMIT = 65536
@@ -93,6 +94,27 @@ def team_results(team, token):
     return json.dumps([dict(row) for row in rows], ensure_ascii=False)
 
 
+def team_replay(team, token, job, trial):
+    entries = json.loads(team_results(team, token))
+    if not any(r["id"] == job and r["status"] == "finished" for r in entries):
+        raise ValueError("finished submission not found among the team's recent results")
+    if os.environ.get("ASV_RELEASE_REPLAYS", "1") != "1":
+        raise PermissionError("replays are closed for this tournament")
+    # Keep the latest completed attempt for each seed after a worker restart.
+    trials = {}
+    for result in sorted((STATE/job).glob("*/result.json"), key=lambda p: p.stat().st_mtime_ns):
+        trials[json.loads(result.read_text())["seed"]] = result.parent
+    if not 1 <= trial <= len(trials):
+        raise ValueError("invalid trial number")
+    directory = sorted(trials.items())[trial-1][1]
+    target = directory/"replay-v2.html"
+    if not target.exists():
+        temp = directory/f"{uuid.uuid4().hex}.html"
+        render(directory/"replay.jsonl", temp)
+        temp.replace(target)
+    return target.read_text(encoding="utf-8")
+
+
 def work_once():
     with database() as db:
         jobs = db.execute("""SELECT id FROM jobs WHERE status IN ('running','queued')
@@ -154,24 +176,36 @@ def page():
     <label>チーム <input name="team" required></label>
     <label>提出トークン <input type="password" name="token" required></label>
     <label>種目 <select name="task">{options}</select></label>
+    <label>Python ファイル <input type="file" accept=".py,text/plain" id="source"></label>
     <label>Python ソース <textarea name="code" rows="10" required></textarea></label>
+    <script>document.querySelector('#source').onchange=async e=>{{
+    if(e.target.files.length) document.querySelector('textarea').value=await e.target.files[0].text()}}</script>
     <button>提出する</button></form><details><summary>自分の提出結果・エラーを確認</summary>
     <form method="post" action="/results"><label>チーム <input name="team" required></label>
     <label>提出トークン <input type="password" name="token" required></label><button>結果を開く</button>
-    </form></details><h2>種目別ランキング</h2>{''.join(boards)}
+    <label>リプレイの提出 ID <input name="job"></label><label>試行番号 <input type="number" min="1" name="trial" value="1"></label>
+    <button formaction="/replay">リプレイを開く</button></form></details>
+    <p><a href="https://github.com/IBO-ASV/asv_ai_challenge#readme">参加手順・種目別の採点規則</a></p>
+    <h2>種目別ランキング</h2>{''.join(boards)}
     <h2>直近の提出</h2><table><tr><th>提出 ID</th><th>チーム</th><th>種目</th><th>状態</th></tr>{jobs}</table></html>"""
 
 
 def app(env, start):
     status, content = "200 OK", ""
     try:
-        if env["PATH_INFO"] == "/results" and env["REQUEST_METHOD"] == "POST":
+        if env["PATH_INFO"] in ("/results", "/replay") and env["REQUEST_METHOD"] == "POST":
             size = int(env.get("CONTENT_LENGTH") or 0)
             if not 0 < size <= 4096:
                 raise ValueError("invalid request size")
-            fields = parse_qs(env["wsgi.input"].read(size).decode(), max_num_fields=2)
-            data = team_results(*(fields.get(k, [""])[0] for k in ("team", "token")))
-            start(status, [("Content-Type", "application/json"), ("Cache-Control", "no-store")])
+            fields = parse_qs(env["wsgi.input"].read(size).decode(), max_num_fields=4)
+            team, token = (fields.get(k, [""])[0] for k in ("team", "token"))
+            mime = "application/json"
+            if env["PATH_INFO"] == "/replay":
+                data = team_replay(team, token, fields.get("job", [""])[0], int(fields.get("trial", ["1"])[0]))
+                mime = "text/html; charset=utf-8"
+            else:
+                data = team_results(team, token)
+            start(status, [("Content-Type", mime), ("Cache-Control", "no-store")])
             return [data.encode()]
         elif env["PATH_INFO"] != "/":
             status = "404 Not Found"
