@@ -19,6 +19,7 @@ from wsgiref.simple_server import make_server
 
 from challenge import TASKS, run
 from scenario import HIGH_SCORE
+import unity_backend
 from submission import built
 from replay import render
 
@@ -66,8 +67,13 @@ def season():
     return digest("vrx-3.1.2-r1:" + repr(seeds()))[:16]
 
 
+def events():
+    unity = ["unity/" + t for t in unity_backend.TASKS] if os.access(unity_backend.player_path(), os.X_OK) else []
+    return [*TASKS, *unity]
+
+
 def submit(team, token, task, code):
-    if task not in TASKS or not code.strip() or len(code.encode()) > LIMIT:
+    if task not in events() or not code.strip() or len(code.encode()) > LIMIT:
         raise ValueError("invalid task or empty/oversize source")
     with database() as db:
         db.execute("BEGIN IMMEDIATE")
@@ -140,7 +146,9 @@ def work_once():
                 with built(job["code"]) as image:
                     for seed in seeds():
                         attempt = folder / f"{seed}-{uuid.uuid4().hex}"
-                        scores.append(run(source, job["task"], seed, attempt, image=image)["score"])
+                        event = job["task"].split("/", 1)
+                        backend, task = event if len(event) == 2 else ("vrx", event[0])
+                        scores.append(run(source, task, seed, attempt, image=image, backend=backend)["score"])
                 score, status, detail = statistics.mean(scores), "finished", None
             except Exception as exc:
                 score, status, detail = None, "failed", type(exc).__name__ + ": " + str(exc)[:240]
@@ -155,8 +163,8 @@ def page():
     esc = lambda x: html.escape(str(x))
     with database() as db:
         boards = []
-        for task in TASKS:
-            agg, order = ("MAX", "DESC") if task in HIGH_SCORE else ("MIN", "ASC")
+        for task in events():
+            agg, order = ("MAX", "DESC") if task.split("/")[-1] in HIGH_SCORE else ("MIN", "ASC")
             rows = db.execute(f"""SELECT team, {agg}(score) AS best FROM jobs WHERE task=?
                               AND season=? AND status='finished' GROUP BY team ORDER BY best {order}, team""",
                               (task, season())).fetchall()
@@ -166,7 +174,7 @@ def page():
                             ORDER BY created DESC LIMIT 30""", (season(),))
         jobs = "".join(f"<tr><td>{r['id'][:10]}</td><td>{esc(r['team'])}</td><td>{r['task']}</td>"
                        f"<td>{r['status']}</td></tr>" for r in recent)
-    options = "".join(f"<option>{task}</option>" for task in TASKS)
+    options = "".join(f"<option>{task}</option>" for task in events())
     return f"""<!doctype html><html lang="ja"><meta charset="utf-8">
     <meta name="viewport" content="width=device-width,initial-scale=1"><title>ASV AI Challenge</title>
     <style>body{{font:1rem system-ui;max-width:58rem;margin:3rem auto;padding:0 1rem;color:#173646}}

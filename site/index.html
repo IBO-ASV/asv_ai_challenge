@@ -17,7 +17,10 @@
 <article><h3>2 艇対戦</h3><p>同じ水面を走る相手艇と、チェックポイントの通過数と完走時刻を競います。</p></article>
 <article><h3>深浅測量</h3><p>12 区画を航行し、模擬測深値から得た水深と調査範囲を評価します。</p></article>
 <article><h3>物資輸送</h3><p>積込・荷卸地点に着き、指定時間だけ留まって荷役を完了します。</p></article>
-<article><h3>GNSS 欠損</h3><p>測位が途切れる区間で IMU を使い、定点保持を続けます。</p></article></div></section>
+<article><h3>GNSS 欠損</h3><p>測位が途切れる区間で IMU を使い、定点保持を続けます。</p></article>
+<article><h3>洋上設備点検</h3><p>3 か所の点検地点で艇の位置と方位を合わせ、各 4 秒間保持します。</p></article>
+<article><h3>漂流者救助</h3><p>漂流する仮想要救助者に接近して収容し、帰還地点へ搬送します。</p></article>
+<article><h3>船舶追跡</h3><p>航行中の仮想船の位置情報を使い、所定の相対位置を維持します。</p></article></div></section>
 <section id="score"><h2>標準艇の採点結果</h2><p>ブイ認識の公開練習 3 試行。VRX が計算した位置誤差は小さいほど高順位です。</p><table><thead><tr><th>チーム</th><th>シード 1</th><th>シード 2</th><th>シード 3</th><th>平均</th></tr></thead><tbody id="scores"></tbody></table></section>
 <section id="entry"><h2>参加方法</h2><ol><li>運営から開発リポジトリへのアクセスと提出トークンを受け取ります。</li><li>Linux と Docker を用意し、標準コードでローカル競技を実行します。</li><li>操船コードを変更し、運営が案内する提出サイトで結果を確認します。</li></ol><pre>python3 challenge.py stationkeeping --seed 1 \
   --policy baseline.py --output runs/practice-1</pre>

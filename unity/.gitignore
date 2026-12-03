@@ -1,0 +1,11 @@
+/Library/
+/Temp/
+/Logs/
+/obj/
+/UserSettings/
+/Build/
+/Assets/Trial.unity*
+/Assets/*.meta
+/Assets/Editor/*.meta
+/ProjectSettings/*
+!/ProjectSettings/ProjectVersion.txt

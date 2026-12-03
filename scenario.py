@@ -7,8 +7,8 @@ from pathlib import Path
 from xml.etree import ElementTree as ET
 
 TASKS = ("stationkeeping", "wayfinding", "navigation", "perception", "regatta", "survey", "delivery",
-         "gnss_dropout")
-HIGH_SCORE = {"navigation", "regatta", "survey", "delivery"}
+         "gnss_dropout", "inspection", "rescue", "tracking")
+HIGH_SCORE = {"navigation", "regatta", "survey", "delivery", "inspection", "rescue", "tracking"}
 WORLDS = Path(__file__).parent / "vendor/vrx/vrx_gz/worlds"
 
 
@@ -16,7 +16,7 @@ def generate(task, seed, directory):
     if task not in TASKS:
         raise ValueError(task)
     rng = random.Random(seed)
-    template = "stationkeeping" if task in ("regatta", "survey", "delivery", "gnss_dropout") else task
+    template = "stationkeeping" if task in ("regatta", "survey", "delivery", "gnss_dropout", "inspection", "rescue", "tracking") else task
     tree = ET.parse(WORLDS / f"{template}_task.sdf")
     world = tree.getroot().find("world")
     world.set("name", f"{task}_task")
@@ -45,12 +45,14 @@ def generate(task, seed, directory):
     goals = []
     if task == "gnss_dropout":
         goals.append(list(map(float, world.findtext(".//goal_pose").split())))
-    if task in ("survey", "delivery"):
+    if task in ("survey", "delivery", "inspection", "rescue", "tracking"):
         origin = world.find("spherical_coordinates")
         lat, lon = (float(origin.findtext(k)) for k in ("latitude_deg", "longitude_deg"))
         east0, north0 = -527 + rng.uniform(-2, 2), 183 + rng.uniform(-2, 2)
         cells = [(i if j%2 == 0 else 3-i, j) for j in range(3) for i in range(4)]
-        for i, j in (cells if task == "survey" else [(0, 0), (3, 2), (1, 1), (3, 0)]):
+        routes = {"survey": cells, "delivery": [(0,0),(3,2),(1,1),(3,0)],
+                  "inspection": [(0,0),(2,1),(3,3)], "rescue": [(1,1),(0,-2)], "tracking": [(0,0)]}
+        for i, j in routes[task]:
             goals.append([lat + math.degrees((north0 + 8*j) / 6371000),
                           lon + math.degrees((east0 + 8*i) / (6371000*math.cos(math.radians(lat)))), 0])
     if task == "regatta":

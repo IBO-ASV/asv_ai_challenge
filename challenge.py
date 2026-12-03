@@ -1,5 +1,8 @@
 """Run paired isolated containers and record authoritative VRX results."""
 import argparse
+import signal
+import sys
+import unity_backend
 import contextlib
 import json
 import math
@@ -146,7 +149,29 @@ def simulator(task, seed, output):
         yield sim
 
 
-def run(policy, task, seed, output, opponent=None, image=None):
+@contextlib.contextmanager
+def unity_simulator(task, seed, output):
+    if not unity_backend.player_path().is_file():
+        raise FileNotFoundError("Build the Unity Linux Player first (see UNITY.md)")
+    with (output/"simulator.log").open("w") as log:
+        proc = subprocess.Popen([sys.executable, "-u", str(ROOT/"unity_backend.py"), task,
+                                 str(seed), str(output.resolve())],stdin=subprocess.PIPE,
+                                stdout=subprocess.PIPE,stderr=log,start_new_session=True,bufsize=0)
+        try:
+            yield proc
+        finally:
+            proc.stdin.close()
+            proc.stdout.close()
+            try:
+                os.killpg(proc.pid, signal.SIGTERM)
+            except ProcessLookupError:
+                pass
+            proc.wait(timeout=15)
+
+
+def run(policy, task, seed, output, opponent=None, image=None, backend="vrx"):
+    if backend not in ("unity","vrx") or (backend=="unity" and task not in unity_backend.TASKS):
+        raise ValueError("unsupported backend/task combination")
     if opponent and task != "regatta":
         raise ValueError("--opponent requires regatta")
     output.mkdir(parents=True, exist_ok=False)
@@ -155,7 +180,8 @@ def run(policy, task, seed, output, opponent=None, image=None):
         if task == "regatta":
             rival = stack.enter_context(participant(opponent or ROOT / "baseline.py",
                                                    log_path=output / "opponent.log"))
-        sim = stack.enter_context(simulator(task, seed, output))
+        engine = unity_simulator if backend == "unity" else simulator
+        sim = stack.enter_context(engine(task, seed, output))
         deadline = time.monotonic() + 1800
         steps = 0
         with (output / "replay.jsonl").open("w") as replay:
@@ -165,7 +191,7 @@ def run(policy, task, seed, output, opponent=None, image=None):
                     result = msg["result"]
                     if not steps or result["state"] != "finished" or not math.isfinite(result["score"]):
                         raise RuntimeError("trial ended without valid observations or final score")
-                    result.update(task=task, seed=seed, steps=steps)
+                    result.update(task=task, seed=seed, steps=steps, backend=backend)
                     (output / "result.json").write_text(json.dumps(result, allow_nan=False))
                     return result
                 obs = msg["observation"]
@@ -183,11 +209,12 @@ def run(policy, task, seed, output, opponent=None, image=None):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("task", choices=TASKS)
+    parser.add_argument("--backend", choices=("vrx","unity"), default="vrx")
     parser.add_argument("--seed", type=int, default=1)
     parser.add_argument("--policy", type=Path, default=ROOT / "baseline.py")
     parser.add_argument("--opponent", type=Path)
     parser.add_argument("--controller-image", help="local OCI image with a JSON-lines entrypoint")
     parser.add_argument("--output", type=Path, required=True)
     args = parser.parse_args()
-    print(json.dumps(run(args.policy, args.task, args.seed, args.output, args.opponent, args.controller_image)))
+    print(json.dumps(run(args.policy, args.task, args.seed, args.output, args.opponent, args.controller_image, args.backend)))
 

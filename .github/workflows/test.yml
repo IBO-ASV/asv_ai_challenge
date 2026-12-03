@@ -10,4 +10,4 @@ jobs:
         with:
           submodules: true
       - name: Test scenarios, scoring, submissions and replay
-        run: python3 -m unittest -v test_challenge
+        run: python3 -m unittest -v test_challenge test_backends

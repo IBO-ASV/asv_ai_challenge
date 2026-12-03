@@ -39,14 +39,15 @@ def summarize(paths, dataset=None):
     for directory in paths:
         result = json.loads((directory/"result.json").read_text())
         name, seed = result["task"], result["seed"]
-        group = groups.setdefault(name, {})
+        backend = result.get("backend", "vrx")
+        group = groups.setdefault((backend, name), {})
         if seed in group:
             raise ValueError(f"duplicate {name=} {seed=}, select one run per seed")
-        distance, force = track_metrics(directory/"replay.jsonl", dataset, f"{name}-{seed}")
+        distance, force = track_metrics(directory/"replay.jsonl", dataset, f"{backend}-{name}-{seed}")
         group[seed] = result["score"], result["collisions"], distance, force
-    for task, trials in sorted(groups.items()):
+    for (backend, task), trials in sorted(groups.items()):
         scores, collisions, distances, forces = zip(*trials.values())
-        yield dict(task=task, seeds=sorted(trials), n=len(scores), mean=statistics.mean(scores),
+        yield dict(backend=backend, task=task, seeds=sorted(trials), n=len(scores), mean=statistics.mean(scores),
                    median=statistics.median(scores), stddev=statistics.pstdev(scores),
                    worst=(min if task in HIGH_SCORE else max)(scores),
                    collisions=sum(collisions), mean_path_m=statistics.mean(distances),

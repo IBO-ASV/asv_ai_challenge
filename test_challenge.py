@@ -25,7 +25,8 @@ class ChallengeTests(unittest.TestCase):
                 path, goals = generate(task, 18, Path(tmp))
                 first = path.read_bytes()
                 self.assertEqual(ET.parse(path).find("world").get("name"), path.stem)
-                expected = {"navigation": 4, "regatta": 3, "survey": 12, "delivery": 4, "gnss_dropout": 1}
+                expected = {"navigation": 4, "regatta": 3, "survey": 12, "delivery": 4, "gnss_dropout": 1,
+                            "inspection": 3, "rescue": 2, "tracking": 1}
                 self.assertEqual(len(goals), expected.get(task, 0))
                 generate(task, 18, Path(tmp))
                 self.assertEqual(first, path.read_bytes())

@@ -49,7 +49,7 @@ def main():
     with open("/trial/chart.json") as stream:
         obs = json.load(stream)
     seed = obs.pop("seed")
-    mission = Mission(obs["task"], obs["goals"], seed) if obs["task"] in ("delivery", "survey") else None
+    mission = Mission(obs["task"], obs["goals"], seed) if obs["task"] in ("delivery", "survey", "inspection", "tracking", "rescue") else None
     rclpy.init()
     node = rclpy.create_node("ibo_competition_bridge")
     publishers = boat(node, "wamv", obs)
