@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>操船コードを作る | IBO ASV AI Challenge</title><link rel="stylesheet" href="style.css"></head><body>
+<header><a class="brand" href="index.html" aria-label="IBO ASV ホーム">IBO<span> / </span>ASV</a><nav aria-label="サイト内"><a href="index.html#events">競技種目</a><a href="setup.html">環境構築</a><a href="practice.html">はじめての航行</a><a href="policy.html" aria-current="page">操船コードを作る</a><a href="submit.html">提出と結果確認</a></nav></header>
+<main class="guide"><p class="crumb"><a href="index.html">ホーム</a> ／ 参加ガイド</p><h1>操船コードを作る</h1><p class="intro">「目標が横にあるときは、先に船首を向けてから前進する」。このアイデアを Python の 2 行で試します。題材は定点保持（stationkeeping）です。</p>
+<h2>1. 自分のファイルを開く</h2>
+<p><a href="practice.html">はじめての航行</a>で標準艇を一度走らせたら、端末で次を実行します。すでにコピーがある場合、<code>-n</code> を付けると編集内容を保てます。</p>
+<pre><code>cd ~/asv_ai_challenge
+cp -n baseline.py my_policy.py
+nano my_policy.py</code></pre>
+<p><code>nano</code> は端末の中で使えるテキストエディターです。<kbd>Ctrl</kbd> + <kbd>W</kbd> を押し、<code>def steer</code> と入力して <kbd>Enter</kbd> を押します。ここが、艇の観測から左右の推力を決める関数です。普段使うエディターで同じファイルを開いても構いません。</p>
+<h2>2. 舵を切る条件を書く</h2>
+<p><code>steer</code> の中で <code>thrust = min(450,</code> から始まる行を探してください。<code>thrust</code> は左右に共通の前進推力、次の行の <code>turn</code> は左右に差をつける旋回成分です。艇は <code>[thrust - turn, thrust + turn]</code> を受け取ります。</p>
+<p><strong>その 2 行の間に</strong>、次の条件を挿入します。<code>if</code> の前には半角スペースを 4 個、<code>thrust = 0.0</code> の前には 8 個入れます。下の枠には字下げも含まれています。</p>
+<pre><code>    if distance &gt;= 1.5 and abs(error) &gt; math.radians(45):
+        thrust = 0.0</code></pre>
+<p><code>distance</code> は目標までの距離（m）、<code>error</code> は艇が向きたい方向と現在の船首の角度差（rad）です。目標まで 1.5 m 以上あり、角度差が左右どちらかに 45 度を超えたとき、前進推力だけをゼロにします。旋回成分は残るので、左右のスラスタは逆方向に働きます。艇には慣性があり、推力を変えてもその場ですぐ静止するとは限りません。</p>
+<p><kbd>Ctrl</kbd> + <kbd>O</kbd> → <kbd>Enter</kbd> で保存し、<kbd>Ctrl</kbd> + <kbd>X</kbd> で端末に戻ります。</p>
+<h2>3. シミュレータを起動する前に、判断を確かめる</h2>
+<p>次の枠を端末に貼り付けます。これは「目標は真東、船首は東から約 57 度左向き、現在の旋回速度はゼロ」という 1 回分の観測を自分のコードに渡すテストです。</p>
+<pre><code>echo '{"gps":[35,140],"goals":[[35,140.001,0]],"yaw":1,"yaw_rate":0}' | python3 my_policy.py</code></pre>
+<p>例のとおりに編集すると <code>[260.0, -260.0]</code> が返ります。左が前進、右が後退で、船首を右へ戻す指令です。次に <code>"yaw":1</code> を <code>"yaw":0</code> にして実行すると <code>[450.0, 450.0]</code> になります。すでに目標を向いているため、今度は直進します。</p>
+<details><summary>期待した出力にならないとき</summary><p><code>IndentationError</code> なら字下げを確認します。数値が違う場合は <code>diff -u baseline.py my_policy.py</code> を実行すると、標準コードに対して追加・変更した行が見えます。提出プログラムは観測 1 行につき推力を 1 行だけ返します。調査用の表示は <code>print(error, file=sys.stderr)</code> のように書けます。</p></details>
+<h2>4. 航跡と点数で採用を決める</h2>
+<p>練習と同じ種目・同じ条件番号（seed 1）で走らせます。出力先には未使用のフォルダー名を指定します。</p>
+<pre><code>python3 challenge.py stationkeeping --seed 1 --policy my_policy.py --output runs/turn-first-1
+cat runs/practice-1/result.json
+cat runs/turn-first-1/result.json
+python3 replay.py runs/turn-first-1/replay.jsonl runs/turn-first-1/replay.html
+xdg-open runs/turn-first-1/replay.html</code></pre>
+<p>定点保持では <code>score</code> が小さいほど好成績です。前の航跡（<code>runs/practice-1/replay.html</code>）と並べて、目標に向き直る間の膨らみと、目標に着くまでの時間を比べてみましょう。前進を控えると大回りを減らせる一方、目標への到着が遅れることもあります。</p>
+<h2>5. 次のアイデアを一つ試す</h2>
+<p>たとえば「旋回を優先しすぎて到着が遅い」と考えたら、<code>45</code> を <code>60</code> に変えてみます。前進を止めるのは、もっと大きく向きがずれたときだけになります。変更は一度に一つにし、<code>runs/turn-first-60</code> など別の出力先で実行します。よさそうなら標準版と変更版の両方を <code>--seed 2</code> でも試し、別の条件で同じ傾向になるか確かめます。</p>
+<p>提出するのは、この判断を保存した <code>my_policy.py</code> です。1 ファイルで動くようにして、提出画面でローカル試験と同じ種目を選びます。</p>
+<div class="guide-links"><a href="practice.html">← はじめての航行</a><a class="cta" href="submit.html">提出と結果確認 →</a></div></main>
+<footer>IBO-ASV · ASV AI Challenge</footer></body></html>

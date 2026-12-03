@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>はじめての航行 | IBO ASV AI Challenge</title><link rel="stylesheet" href="style.css"></head><body>
-<header><a class="brand" href="index.html" aria-label="IBO ASV ホーム">IBO<span> / </span>ASV</a><nav aria-label="サイト内"><a href="index.html#events">競技種目</a><a href="setup.html">環境構築</a><a href="practice.html" aria-current="page">はじめての航行</a><a href="submit.html">提出と結果確認</a></nav></header>
+<header><a class="brand" href="index.html" aria-label="IBO ASV ホーム">IBO<span> / </span>ASV</a><nav aria-label="サイト内"><a href="index.html#events">競技種目</a><a href="setup.html">環境構築</a><a href="practice.html" aria-current="page">はじめての航行</a><a href="policy.html">操船コードを作る</a><a href="submit.html">提出と結果確認</a></nav></header>
 <main class="guide"><p class="crumb"><a href="index.html">ホーム</a> ／ 参加ガイド</p><h1>はじめての航行</h1><p class="intro">最初の種目は「定点保持」です。用意されたプログラムで艇を動かし、目標の近くに留まれたかを航跡で確かめます。</p>
 <h2>1. 標準艇を走らせる</h2><p><a href="setup.html">環境構築</a>を済ませ、Ubuntu の端末で次の 2 行を実行します。</p>
 <pre><code>cd ~/asv_ai_challenge
@@ -17,5 +17,5 @@ xdg-open runs/practice-1/replay.html</code></pre>
 <p>変更を保存したら同じ条件番号で再実行し、標準艇の点数と比較します。結果を残すため、実行ごとに新しい出力先を指定します。</p>
 <pre><code>python3 challenge.py stationkeeping --seed 1 --policy my_policy.py --output runs/my-first-run</code></pre>
 <details><summary>途中でエラーになったとき</summary><p><code>FileExistsError</code> は出力先が既にあるという意味です。<code>--output runs/practice-2</code> など未使用の名前で実行してください。シミュレータの起動状況は <code>runs/practice-1/simulator.log</code>、参加者コードのエラーは、生成されていれば同じフォルダーの <code>participant.log</code> で確認できます。フォルダー名は実際に指定した出力先に読み替えます。</p></details>
-<div class="guide-links"><a href="setup.html">← 環境構築</a><a class="cta" href="submit.html">提出と結果確認 →</a></div></main>
+<div class="guide-links"><a href="setup.html">← 環境構築</a><a class="cta" href="policy.html">操船コードを作る →</a></div></main>
 <footer>IBO-ASV · ASV AI Challenge</footer></body></html>
