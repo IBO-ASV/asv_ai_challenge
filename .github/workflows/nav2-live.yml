@@ -12,6 +12,9 @@ jobs:
           submodules: true
       - name: Build Nav2 participant
         run: docker build -t ibo-nav2 -f ros2/Dockerfile --build-arg ASV_ROS_POLICY=/opt/ibo/nav2_controller.py .
+      - name: Inspect Fast CDR linkage
+        run: |
+          docker run --rm --entrypoint /bin/bash ibo-nav2 -lc 'ldd /opt/ros/jazzy/lib/libnav2_msgs__rosidl_typesupport_fastrtps_c.so | grep -E "fastcdr|fastdds"; ldconfig -p | grep fastcdr; echo "$LD_LIBRARY_PATH"'
       - name: Run short stationkeeping trial
         run: |
           python3 - <<'PY'
