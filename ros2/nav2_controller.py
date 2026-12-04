@@ -74,7 +74,7 @@ class Nav2Policy(Node):
         msg = TransformStamped()
         msg.header.stamp = self.get_clock().now().to_msg()
         msg.header.frame_id, msg.child_frame_id = parent, child
-        msg.transform.translation.x, msg.transform.translation.y = x, y
+        msg.transform.translation.x, msg.transform.translation.y = float(x), float(y)
         q = yaw_quaternion(yaw)
         msg.transform.rotation.x, msg.transform.rotation.y = q[0], q[1]
         msg.transform.rotation.z, msg.transform.rotation.w = q[2], q[3]
