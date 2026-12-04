@@ -2,6 +2,7 @@
 <html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>操船コードを作る | IBO ASV AI Challenge</title><link rel="stylesheet" href="style.css"></head><body>
 <header><a class="brand" href="index.html" aria-label="IBO ASV ホーム">IBO<span> / </span>ASV</a><nav aria-label="サイト内"><a href="index.html#events">競技種目</a><a href="setup.html">環境構築</a><a href="practice.html">はじめての航行</a><a href="policy.html" aria-current="page">操船コードを作る</a><a href="submit.html">提出と結果確認</a></nav></header>
 <main class="guide"><p class="crumb"><a href="index.html">ホーム</a> ／ 参加ガイド</p><h1>操船コードを作る</h1><p class="intro">「目標が横にあるときは、先に船首を向けてから前進する」。このアイデアを Python の 2 行で試します。題材は定点保持（stationkeeping）です。</p>
+<p><a href="#tuning">自分の種目のアルゴリズムと調整例へ ↓</a></p>
 <h2>1. 自分のファイルを開く</h2>
 <p><a href="practice.html">はじめての航行</a>で標準艇を一度走らせたら、端末で次を実行します。すでにコピーがある場合、<code>-n</code> を付けると編集内容を保てます。</p>
 <pre><code>cd ~/asv_ai_challenge
@@ -31,5 +32,103 @@ xdg-open runs/turn-first-1/replay.html</code></pre>
 <h2>5. 次のアイデアを一つ試す</h2>
 <p>たとえば「旋回を優先しすぎて到着が遅い」と考えたら、<code>45</code> を <code>60</code> に変えてみます。前進を止めるのは、もっと大きく向きがずれたときだけになります。変更は一度に一つにし、<code>runs/turn-first-60</code> など別の出力先で実行します。よさそうなら標準版と変更版の両方を <code>--seed 2</code> でも試し、別の条件で同じ傾向になるか確かめます。</p>
 <p>提出するのは、この判断を保存した <code>my_policy.py</code> です。1 ファイルで動くようにして、提出画面でローカル試験と同じ種目を選びます。</p>
+<section id="tuning" aria-labelledby="tuning-title">
+<h2 id="tuning-title">種目と動作から選ぶアルゴリズム・調整ガイド</h2>
+<p>まず困っている動作を一つ選びましょう。たとえばゲートを通る前に曲がるなら、旋回の強さを変える前に「次の目標に切り替える距離」を調べます。下の数値は標準艇をもとにした実験の出発点です。最も点が高くなる値は、航跡と採点結果で確かめます。</p>
+<ul class="task-jumps"><li><a href="#task-stationkeeping">定点保持</a></li><li><a href="#task-wayfinding">ウェイポイント航行</a></li><li><a href="#task-navigation">ゲート航行</a></li><li><a href="#task-perception">ブイ認識</a></li><li><a href="#task-regatta">2 艇対戦</a></li><li><a href="#task-survey">深浅測量</a></li><li><a href="#task-delivery">物資輸送</a></li><li><a href="#task-gnss_dropout">GNSS 欠損</a></li><li><a href="#task-inspection">洋上設備点検</a></li><li><a href="#task-rescue">漂流者救助</a></li><li><a href="#task-tracking">船舶追跡</a></li></ul>
+<h3>どの数値がどの動作を変える？</h3>
+<table><thead><tr><th scope="col">気になる動作</th><th scope="col">標準コードで探す式と、その意味</th></tr></thead><tbody>
+<tr><th scope="row">進む・減速する</th><td><code>min(450, 30 * distance)</code> は 1 m あたり 30 N、上限 450 N の前進成分です。さらに <code>max(0, math.cos(error))</code> を掛けるので、横を向くほど前進が弱まります。</td></tr>
+<tr><th scope="row">向き直る・揺れを抑える</th><td><code>260 * error</code> が方位差に応じた旋回、<code>-65 * obs["yaw_rate"]</code> が旋回を抑える成分です。合計を ±350 N に制限します。向き直りが遅ければ前者、目標方位の左右を行き来するなら後者を調べます。</td></tr>
+<tr><th scope="row">次の地点へ進む・船首を揃える</th><td><code>distance &lt; 3</code> は次の目標へ進む判定、<code>distance &lt; 1.5</code> は目標地点で指定された方位へ向く判定です。単位はどちらも m。先に次の目標へ進むと、その地点で方位を揃える処理を通りません。</td></tr>
+<tr><th scope="row">ブイを見つける</th><td><code>landmark</code> の <code>signal &gt; 75</code> は色の強さ、<code>1.65</code> は他の色に対する比です。見落とした画像と誤検出した画像の両方で変更を確認します。</td></tr>
+</tbody></table>
+<h3>変更を試す手順</h3>
+<p>各例は <code>baseline.py</code> からコピーした <code>my_policy.py</code> 用です。上の手順 1 と同じ方法でファイルを開き、種目欄の「編集する場所」を検索します。コード例には字下げが含まれます。「置換」は指定行を消して入れ替える操作、「挿入」は指定行を残して下に足す操作です。</p>
+<p>たとえば定点保持なら、標準艇と編集した艇を次のように比較します。別の種目では最初の行の <code>stationkeeping</code> を各見出しの英字名に変えます。すでに同じ出力先を使った場合は、新しいフォルダー名に変えてください。</p>
+<pre><code>cd ~/asv_ai_challenge
+TASK=stationkeeping
+python3 -m py_compile my_policy.py
+python3 challenge.py "$TASK" --seed 1 --policy baseline.py --output "runs/$TASK-base-1"
+python3 challenge.py "$TASK" --seed 1 --policy my_policy.py --output "runs/$TASK-edit-1"
+cat "runs/$TASK-base-1/result.json" "runs/$TASK-edit-1/result.json"</code></pre>
+<p>構文確認が成功すると端末には何も表示されません。比較では一度に一つだけ変更します。すでに上の 45 度の条件を入れている場合は、その時点のコードを別名で保存し、比較元に指定してください。推力の直後に足す例は、45 度の条件より前に置きます。手順 4 で変更前後の航跡を比べ、改善したら条件番号と出力先の末尾を両方とも 2、次に 3 に変えて再確認しましょう。</p>
+<article class="task-recipe" id="task-stationkeeping"><h3>定点保持 <code>stationkeeping</code></h3>
+<p><strong>目標の周りで船首が左右に振れる</strong></p><p>方位 PD 制御。角度差で回し、IMU の旋回速度で回りすぎを抑える。</p>
+<p><strong>最初に試す調整</strong>　減衰係数を標準の 65 から 80 N/(rad/s) にする。船首の振れが収まっても向き直りが遅ければ 72 に戻す。位置も行き過ぎる場合は、別の試行で前進ゲイン 30 N/m を 24 に下げる。</p>
+<details><summary>編集する場所と Python コード</summary><p>steer の turn = max(...) の行を置換。</p><pre data-task="stationkeeping"><code>    damping = 80 if obs.get("task") == "stationkeeping" else 65
+    turn = max(-350, min(350, 260 * error - damping * obs["yaw_rate"]))</code></pre></details>
+<p><strong>結果の見方</strong>　score（小さいほど良い）と、目標付近での方位の振れ。</p><a href="#tuning">種目一覧へ戻る ↑</a></article>
+<article class="task-recipe" id="task-wayfinding"><h3>ウェイポイント航行 <code>wayfinding</code></h3>
+<p><strong>目標の近くを通るのに位置・方位の誤差が残る</strong></p><p>目標を順に追い、十分に近づき、船首が指定方位に揃ってから次へ進む。</p>
+<p><strong>最初に試す調整</strong>　切替半径を 3 m から 1.5 m にする。標準艇が目標方位へ旋回を始める距離と揃え、方位差 30 度以内で次へ進む。1 地点で長く足踏みする場合は方位条件を 45 度に緩める。</p>
+<details><summary>編集する場所と Python コード</summary><p>steer の if distance &lt; 3 ... と、その直下の return の 2 行を置換。</p><pre data-task="wayfinding"><code>    ready = distance &lt; 3
+    if obs.get("task") == "wayfinding":
+        heading_error = math.remainder(heading - obs["yaw"], math.tau)
+        ready = distance &lt; 1.5 and abs(heading_error) &lt; math.radians(30)
+    if ready and index + 1 &lt; len(goals):
+        return steer(obs, index + 1)</code></pre></details>
+<p><strong>結果の見方</strong>　各地点を訪れたかを航跡で確認し、全地点の最小姿勢誤差から算出する score を比較。</p><a href="#tuning">種目一覧へ戻る ↑</a></article>
+<article class="task-recipe" id="task-navigation"><h3>ゲート航行 <code>navigation</code></h3>
+<p><strong>ゲート直前で次へ向き、通過を取りこぼす</strong></p><p>ゲート中心を順に追う。通過線を横切るまでコース方向を維持するのが狙い。</p>
+<p><strong>最初に試す調整</strong>　まず切替半径を 3 m から 1 m へ。近づく前に曲がる失敗を減らす。中心を通り過ぎて戻るなら 2 m を試す。発展案は、進行方向に対してゲートの手前側から奥側へ移ったかも判定すること。</p>
+<details><summary>編集する場所と Python コード</summary><p>steer の if distance &lt; 3 ... の行だけを置換。直下の return は残す。</p><pre data-task="navigation"><code>    switch_radius = 1.0 if obs.get("task") == "navigation" else 3.0
+    if distance &lt; switch_radius and index + 1 &lt; len(goals):</code></pre></details>
+<p><strong>結果の見方</strong>　score（大きいほど良い）、collisions とゲート前後の航跡。近くを通っただけでは通過点は付かない。</p><a href="#tuning">種目一覧へ戻る ↑</a></article>
+<article class="task-recipe" id="task-perception"><h3>ブイ認識 <code>perception</code></h3>
+<p><strong>暗い赤・緑のブイを見落とす</strong></p><p>RGB の色比で画素を選び、画像内の位置から方向、見かけの幅から距離を推定する。</p>
+<p><strong>最初に試す調整</strong>　明るさの下限を 75 から 60（8 bit の 0〜255）へ。水面まで拾うなら戻す。色の純度を調べたいときは明るさを固定し、比の 1.65 だけを上げ下げする。別々の物体を一つの幅にまとめてしまうなら、隣接する画素の塊ごとに幅を測る。</p>
+<details><summary>編集する場所と Python コード</summary><p>landmark の if signal &gt; 75 ... の行だけを置換。</p><pre data-task="perception"><code>                if signal &gt; 60 and signal &gt; 1.65 * max(other, b):</code></pre></details>
+<p><strong>結果の見方</strong>　カメラのリプレイで対象の出現と報告を照合し、位置誤差 score を比較。標準の色分岐は赤・緑用で、黒は明るさと形状を使う別の判定が必要。</p><a href="#tuning">種目一覧へ戻る ↑</a></article>
+<article class="task-recipe" id="task-regatta"><h3>2 艇対戦 <code>regatta</code></h3>
+<p><strong>相手艇が前方にいるときに追突する</strong></p><p>相手の GPS を自艇基準の前後・左右距離へ変換し、前方の狭い範囲に入ったら減速する。</p>
+<p><strong>最初に試す調整</strong>　最初は前方 10 m・左右 3 m 以内で前進推力を 50% にする。減速が遅ければ前方距離だけを 12 m に伸ばす。この例は前走艇への減速用で、横切りや正面からの接近には別の操舵判断が要る。</p>
+<details><summary>編集する場所と Python コード</summary><p>steer の thrust = min(...) の直後に挿入。</p><pre data-task="regatta"><code>    if obs.get("task") == "regatta" and obs.get("traffic"):
+        other_lat, other_lon = obs["traffic"]
+        dn = 111195 * (other_lat - lat)
+        de = 111195 * (other_lon - lon) * math.cos(math.radians(lat))
+        ahead = de * math.cos(obs["yaw"]) + dn * math.sin(obs["yaw"])
+        across = -de * math.sin(obs["yaw"]) + dn * math.cos(obs["yaw"])
+        if 0 &lt; ahead &lt; 10 and abs(across) &lt; 3:
+            thrust *= 0.5</code></pre></details>
+<p><strong>結果の見方</strong>　同じ相手方策で checkpoints・finish_s・score の点差と航跡を比べる。減速でチェックポイントを失っていないかも確認。</p><a href="#tuning">種目一覧へ戻る ↑</a></article>
+<article class="task-recipe" id="task-survey"><h3>深浅測量 <code>survey</code></h3>
+<p><strong>調査範囲は広いが水深誤差が大きい</strong></p><p>配布された折り返し順に区画中心を巡り、中心へ近づいてから次の測線へ移る。</p>
+<p><strong>最初に試す調整</strong>　切替半径を 3 m から 2 m にする。採点側は中心から 4 m 以内の測深値を区画ごとに平均する。中心を狙いすぎて全区画を回れないなら 2.5 m に広げる。</p>
+<details><summary>編集する場所と Python コード</summary><p>steer の if distance &lt; 3 ... の行だけを置換。直下の return は残す。</p><pre data-task="survey"><code>    switch_radius = 2.0 if obs.get("task") == "survey" else 3.0
+    if distance &lt; switch_radius and index + 1 &lt; len(goals):</code></pre></details>
+<p><strong>結果の見方</strong>　coverage と depth_rmse_m を一緒に比較。未観測で誤差が null の場合は、先に最初の区画への到達を確認。</p><a href="#tuning">種目一覧へ戻る ↑</a></article>
+<article class="task-recipe" id="task-delivery"><h3>物資輸送 <code>delivery</code></h3>
+<p><strong>荷役地点に一度入るが通り抜けてしまう</strong></p><p>接近と滞在を切り替える。運営から届く現在の荷役目標を追い、近距離で前進推力を弱める。</p>
+<p><strong>最初に試す調整</strong>　目標まで 6 m 未満で前進推力を半分にする。半径 3 m に連続 3 秒留まれれば荷役が進む。風に押されて届かないなら、倍率だけを 0.5 から 0.7 に上げる。</p>
+<details><summary>編集する場所と Python コード</summary><p>steer の thrust = min(...) の直後に挿入。</p><pre data-task="delivery"><code>    if obs.get("task") == "delivery" and distance &lt; 6:
+        thrust *= 0.5</code></pre></details>
+<p><strong>結果の見方</strong>　transfers（荷役回数）、deliveries（配送完了数）、collisions。目標が切り替わったかもリプレイの観測列で確認。</p><a href="#tuning">種目一覧へ戻る ↑</a></article>
+<article class="task-recipe" id="task-gnss_dropout"><h3>GNSS 欠損 <code>gnss_dropout</code></h3>
+<p><strong>測位が途切れると位置推定が飛ぶ</strong></p><p>デッドレコニング（推測航法）。有効な GPS から速度を推定し、欠損中はその速度と IMU 方位で位置を進める。</p>
+<p><strong>最初に試す調整</strong>　速度の上限 4 m/s は標準のまま、新しい速度を 30% 混ぜる指数平滑を試す。ノイズには強くなるが、加減速への追従は遅れる。遅れが大きければ 0.3 を 0.5 に、古い速度の係数も 0.7 から 0.5 に変える。</p>
+<details><summary>編集する場所と Python コード</summary><p>ファイル末尾の gnss_dropout 分岐で speed = min(4, ... から /(now-last_time)) までの 2 行を置換。</p><pre data-task="gnss_dropout"><code>                measured = min(4, 111195 * math.hypot(lat-last_fix[0],
+                               (lon-last_fix[1])*math.cos(math.radians(lat))) / (now-last_time))
+                speed = 0.7 * speed + 0.3 * measured</code></pre></details>
+<p><strong>結果の見方</strong>　欠損区間を含む score を比較し、測位復帰前後で航跡・推力が急変しないか確認。</p><a href="#tuning">種目一覧へ戻る ↑</a></article>
+<article class="task-recipe" id="task-inspection"><h3>洋上設備点検 <code>inspection</code></h3>
+<p><strong>点検地点には着くが、船首を揃える前に流される</strong></p><p>位置への接近から指定方位の保持に切り替える。滞在中の角度差も採点対象。</p>
+<p><strong>最初に試す調整</strong>　方位合わせの開始距離を 1.5 m から 2.2 m に広げる。採点には 3 m 以内かつ方位差 25 度以内で連続 4 秒が必要。早く向きを変えすぎて位置を外すなら 1.8 m に戻す。</p>
+<details><summary>編集する場所と Python コード</summary><p>steer の desired = heading if ... の行を置換。</p><pre data-task="inspection"><code>    align_radius = 2.2 if obs.get("task") == "inspection" else 1.5
+    desired = heading if distance &lt; align_radius else math.atan2(north, east)</code></pre></details>
+<p><strong>結果の見方</strong>　stages_completed と collisions。目標付近で 4 秒保てたか、位置と船首の両方を確認。</p><a href="#tuning">種目一覧へ戻る ↑</a></article>
+<article class="task-recipe" id="task-rescue"><h3>漂流者救助 <code>rescue</code></h3>
+<p><strong>要救助者のすぐ近くで船首が逸れる</strong></p><p>収容前は毎回更新される漂流位置へ向け、近距離では速度を落とす。収容後は帰還地点へ向かう。</p>
+<p><strong>最初に試す調整</strong>　標準艇は 1.5 m 以内で目標方位に向く。収容前は 0.5 m まで漂流位置の方角を優先する例。追い越しが続く場合は別試行で、距離 5 m 未満の前進推力を半分にする。</p>
+<details><summary>編集する場所と Python コード</summary><p>steer の desired = heading if ... の直後、error を計算する前に挿入。</p><pre data-task="rescue"><code>    if obs.get("task") == "rescue" and not obs.get("survivor_aboard") and distance &gt; 0.5:
+        desired = math.atan2(north, east)</code></pre></details>
+<p><strong>結果の見方</strong>　stages_completed が 1（収容）から 2（帰還）に進むか確認。各段階は 3 m 以内で 2 秒の連続滞在。</p><a href="#tuning">種目一覧へ戻る ↑</a></article>
+<article class="task-recipe" id="task-tracking"><h3>船舶追跡 <code>tracking</code></h3>
+<p><strong>所定の位置に追いつく前に目標が先へ進む</strong></p><p>移動する追従目標への方位誘導。goals[0] には既に相手艇の南 8 m の目標が入っている。</p>
+<p><strong>最初に試す調整</strong>　追従誤差が残るときは、tracking だけ距離ゲインを 30 から 40 N/m に上げる。上限は 450 N を維持する。目標の前後を行き来するなら 35 N/m に下げる。traffic は相手艇自身の位置なので、目標のオフセットを二重に加えない。</p>
+<details><summary>編集する場所と Python コード</summary><p>steer の thrust = min(...) の直後に挿入。</p><pre data-task="tracking"><code>    if obs.get("task") == "tracking":
+        thrust = min(450, 40 * distance) * max(0, math.cos(error))</code></pre></details>
+<p><strong>結果の見方</strong>　seconds_in_formation（追従目標から 3 m 以内にいた秒数）と collisions。</p><a href="#tuning">種目一覧へ戻る ↑</a></article>
+</section>
 <div class="guide-links"><a href="practice.html">← はじめての航行</a><a class="cta" href="submit.html">提出と結果確認 →</a></div></main>
 <footer>IBO-ASV · ASV AI Challenge</footer></body></html>
