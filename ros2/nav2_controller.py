@@ -54,7 +54,7 @@ class Nav2Policy(Node):
         self.odom_pub = self.create_publisher(Odometry, "/odom", qos_profile_sensor_data)
         self.tf = TransformBroadcaster(self)
         self.static_tf = StaticTransformBroadcaster(self)
-        self.static_tf.sendTransform(self.transform("map", "odom", 0, 0, 0, 0))
+        self.static_tf.sendTransform(self.transform("map", "odom", 0, 0, 0))
         self.action = ActionClient(self, NavigateToPose, "navigate_to_pose")
         self.create_subscription(BoatObservation, "/asv/observation", self.observe, 1)
         self.create_subscription(Twist, "/cmd_vel_nav", self.velocity, 1)
