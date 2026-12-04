@@ -1,0 +1,42 @@
+name: Nav2 live smoke test
+on:
+  push:
+    branches: [codex/nav2-entry]
+jobs:
+  nav2:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: true
+      - name: Build Nav2 participant
+        run: docker build -t ibo-nav2 -f ros2/Dockerfile --build-arg ASV_ROS_POLICY=/opt/ibo/nav2_controller.py .
+      - name: Run short stationkeeping trial
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          from unittest.mock import patch
+          from xml.etree import ElementTree as ET
+          import challenge
+
+          original = challenge.generate
+          def short_trial(task, seed, output):
+              world, chart = original(task, seed, output)
+              tree = ET.parse(world)
+              tree.find('.//running_state_duration').text = '25'
+              tree.write(world, encoding='utf-8', xml_declaration=True)
+              return world, chart
+
+          with patch('challenge.generate', short_trial):
+              result = challenge.run(challenge.ROOT / 'baseline.py', 'stationkeeping', 1,
+                                     Path('runs/nav2-live'), image='ibo-nav2')
+          assert result['state'] == 'finished' and result['steps'] > 0, result
+          print(result)
+          PY
+      - name: Upload diagnostics
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: nav2-live-logs
+          path: runs/nav2-live/
