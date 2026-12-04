@@ -12,6 +12,7 @@ python3 challenge.py stationkeeping --seed 1 --policy baseline.py --output runs/
 python3 replay.py runs/practice-1/replay.jsonl runs/practice-1/replay.html
 xdg-open runs/practice-1/replay.html</code></pre>
 <p><code>score</code> は種目の得点、<code>collisions</code> は衝突回数です。定点保持では位置と向きの誤差が小さいほど好成績です。ブラウザの「時刻」スライダーを動かし、艇がいつ目標に近づいたかを確認してください。</p>
+<p><a href="asv.html">自動車とどう違う？ 船首と航跡の読み分け方</a></p>
 <h2>3. 自分の提出ファイルを作る</h2><pre><code>cp -n baseline.py my_policy.py</code></pre>
 <p>これで標準コードのコピーができました。そのまま初提出できます。改良するときは、Ubuntu の「ファイル」でホーム → <code>asv_ai_challenge</code> を開き、<code>my_policy.py</code> をテキストエディターで開きます。定点保持の操船は <code>steer</code> 関数で計算します。</p>
 <p>変更を保存したら同じ条件番号で再実行し、標準艇の点数と比較します。結果を残すため、実行ごとに新しい出力先を指定します。</p>
