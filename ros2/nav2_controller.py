@@ -23,9 +23,10 @@ from nav2_geometry import local_xy, yaw_quaternion
 
 def start_nav2():
     base = Path("/opt/ros/jazzy/share/nav2_bringup/params/nav2_params.yaml")
-    overlay = Path(os.environ.get("ASV_NAV2_OVERRIDES", "/opt/ibo/nav2_overrides.yaml"))
-    if not base.is_file() or not overlay.is_file():
-        raise RuntimeError(f"Nav2 params not found: {base} / {overlay}")
+    defaults = Path("/opt/ibo/nav2_overrides.yaml")
+    overlay = Path(os.environ.get("ASV_NAV2_OVERRIDES", str(defaults)))
+    if not base.is_file() or not defaults.is_file() or not overlay.is_file():
+        raise RuntimeError(f"Nav2 params not found: {base} / {defaults} / {overlay}")
     # Keep the upstream defaults for all Nav2 servers and replace only the boat setup.
     import yaml
 
@@ -37,7 +38,9 @@ def start_nav2():
                 dst[key] = value
         return dst
 
-    params = merge(yaml.safe_load(base.read_text()), yaml.safe_load(overlay.read_text()))
+    params = merge(yaml.safe_load(base.read_text()), yaml.safe_load(defaults.read_text()))
+    if overlay != defaults:
+        merge(params, yaml.safe_load(overlay.read_text()))
     params["bt_navigator"]["ros__parameters"]["default_nav_to_pose_bt_xml"] = "/opt/ibo/nav2_simple.xml"
     params["bt_navigator"]["ros__parameters"]["navigators"] = ["navigate_to_pose"]
     generated = Path("/tmp/asv_nav2_params.yaml")
