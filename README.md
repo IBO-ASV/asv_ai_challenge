@@ -58,6 +58,27 @@ survey の sounder_depth_m はシードに応じた水深分布に観測雑音�
 
 ROS 側は /wamv/sensors/gps/gps/fix、/wamv/sensors/imu/imu/data、種目別の VRX 目標トピックを購読します。推力は /wamv/thrusters/{left,right}/thrust に Float64 で配信します。VRX 種目は /vrx/task/info の最終値を使い、対戦・測量・輸送は運営側ブリッジで追加指標を計算します。参加者コンテナはネットワークを無効化し、読み取り専用ファイルシステム、1 CPU、256 MiB、48 プロセスに制限します。
 
+### Nav2 プラグインで操船する
+
+ROS 2 コンテナでは `nav2_controller.py` が Nav2 の `NavigateToPose` アクションを呼び出します。標準設定は NavFn プランナーと DWB コントローラーです。最初の GNSS fix をローカル原点として、GNSS・ENU 方位から `map`/`odom` の TF と `/odom` を作り、目標を map 座標に変換します。Nav2 controller の `/cmd_vel_nav` は BoatCommand に変換され、relay が既存の左右推力インターフェースに変換します。Nav2 が起動中、目標がない場合、または velocity が 0.35 秒より古い場合は速度 0 で応答します。
+
+```bash
+docker build -t ibo-nav2 -f ros2/Dockerfile \
+  --build-arg ASV_ROS_POLICY=/opt/ibo/nav2_controller.py .
+python3 challenge.py stationkeeping --controller-image ibo-nav2 --output runs/nav2-stationkeeping
+python3 challenge.py wayfinding --controller-image ibo-nav2 --output runs/nav2-wayfinding
+```
+
+デフォルトの `baseline.py` と `controller.py` は引き続き使用できます。Nav2 設定は Dockerfile の build arg `ASV_NAV2_OVERRIDES` で選択します。もう一つの同梱プロファイルは次のように指定できます。
+
+```bash
+docker build -t ibo-nav2-smac-rpp -f ros2/Dockerfile \
+  --build-arg ASV_ROS_POLICY=/opt/ibo/nav2_controller.py \
+  --build-arg ASV_NAV2_OVERRIDES=/opt/ibo/nav2_overrides_smac_rpp.yaml .
+```
+
+このプロファイルは Smac 2D プランナーと Regulated Pure Pursuit コントローラーを使います。どちらの標準プロファイルも、LiDAR を含まない観測で Nav2 costmap を current に保つため、障害物レイヤーを使わない空の rolling costmap です。障害物回避を使う場合は、センサー入力を供給する costmap layer を選択した override に追加してください。
+
 ## 提出サイトを運営する
 
 ROS 2 ノードとして開発する場合、同梱のコンテナで asv_interfaces をビルドできます。ノードは /asv/observation の BoatObservation を購読し、同じ sequence を持つ BoatCommand を /asv/command に返します。カメラ画像・LiDAR・GNSS の欠損状態も型付きメッセージに含まれます。ros2/controller.py を自分のノードに置き換えられます。
