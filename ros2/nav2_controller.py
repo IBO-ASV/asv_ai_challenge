@@ -12,6 +12,7 @@ from geometry_msgs.msg import TransformStamped, Twist
 from nav2_msgs.action import NavigateToPose
 from nav_msgs.msg import Odometry
 from rclpy.action import ActionClient
+from rclpy.executors import ExternalShutdownException
 from rclpy.node import Node
 from rclpy.qos import qos_profile_sensor_data
 from sensor_msgs.msg import NavSatStatus
@@ -73,6 +74,7 @@ class Nav2Policy(Node):
         self.goal_pending = False
         self.goal_index = 0
         self.goal_count = 0
+        self.process = None
         self.goal_complete = False
         self.current_pose = None
 
@@ -204,6 +206,8 @@ class Nav2Policy(Node):
 
     def observe(self, obs):
         position = self.pose_and_odom(obs)
+        if position is not None and self.process is None:
+            self.process = start_nav2()
         self.set_goal(obs)
         cmd = BoatCommand(sequence=obs.sequence, velocity_mode=True)
         if position is not None and self.cmd is not None and time.monotonic()-self.cmd_time <= 0.35:
@@ -213,19 +217,21 @@ class Nav2Policy(Node):
 
 
 def main():
-    process = start_nav2()
     rclpy.init()
     node = Nav2Policy()
     try:
         rclpy.spin(node)
+    except ExternalShutdownException:
+        pass
     finally:
         node.destroy_node()
         rclpy.try_shutdown()
-        process.terminate()
-        try:
-            process.wait(timeout=3)
-        except subprocess.TimeoutExpired:
-            process.kill()
+        if node.process is not None:
+            node.process.terminate()
+            try:
+                node.process.wait(timeout=3)
+            except subprocess.TimeoutExpired:
+                node.process.kill()
 
 
 if __name__ == "__main__":
