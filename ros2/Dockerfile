@@ -1,7 +1,11 @@
 FROM ghcr.io/osrf/vrx-builder@sha256:6f8913e17bb922f4213e7f4852bc277977ed2db4a2e22df9ffb01a12cf55c09f
 SHELL ["/bin/bash", "-c"]
 WORKDIR /opt/ibo
-RUN apt-get update && apt-get install -y --no-install-recommends ros-jazzy-navigation2 ros-jazzy-nav2-bringup \
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    ros-jazzy-fastcdr ros-jazzy-fastrtps ros-jazzy-rmw-fastrtps-cpp \
+    ros-jazzy-rmw-fastrtps-shared-cpp ros-jazzy-rosidl-typesupport-fastrtps-c \
+    ros-jazzy-rosidl-typesupport-fastrtps-cpp \
+    ros-jazzy-navigation2 ros-jazzy-nav2-bringup \
     && rm -rf /var/lib/apt/lists/*
 COPY ros2/asv_interfaces src/asv_interfaces
 RUN source /opt/ros/jazzy/setup.bash && colcon build --merge-install --packages-select asv_interfaces
