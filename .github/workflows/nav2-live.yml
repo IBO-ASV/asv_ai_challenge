@@ -32,6 +32,10 @@ jobs:
               result = challenge.run(challenge.ROOT / 'baseline.py', 'stationkeeping', 1,
                                      Path('runs/nav2-live'), image='ibo-nav2')
           assert result['state'] == 'finished' and result['steps'] > 0, result
+          log = Path('runs/nav2-live/participant.log').read_text()
+          assert 'Nav2 navigation goal accepted' in log, log[-4000:]
+          assert 'Nav2 controller velocity received' in log, log[-4000:]
+          assert 'process has died' not in log, log[-4000:]
           print(result)
           PY
       - name: Upload diagnostics

@@ -56,7 +56,7 @@ python3 replay.py runs/practice-1/replay.jsonl runs/practice-1/replay.html
 
 survey の sounder_depth_m はシードに応じた水深分布に観測雑音を加えた模擬測深値です。各区画中心から 4 m 以内の観測値を平均し、得点を 100 × カバー率 / (1 + 水深 RMSE) − 5 × 衝突回数で計算します。delivery の cargo は積載の有無です。船体質量と慣性は荷役中も一定です。
 
-ROS 側は /wamv/sensors/gps/gps/fix、/wamv/sensors/imu/imu/data、種目別の VRX 目標トピックを購読します。推力は /wamv/thrusters/{left,right}/thrust に Float64 で配信します。VRX 種目は /vrx/task/info の最終値を使い、対戦・測量・輸送は運営側ブリッジで追加指標を計算します。参加者コンテナはネットワークを無効化し、読み取り専用ファイルシステム、1 CPU、256 MiB、48 プロセスに制限します。
+ROS 側は /wamv/sensors/gps/gps/fix、/wamv/sensors/imu/imu/data、種目別の VRX 目標トピックを購読します。推力は /wamv/thrusters/{left,right}/thrust に Float64 で配信します。VRX 種目は /vrx/task/info の最終値を使い、対戦・測量・輸送は運営側ブリッジで追加指標を計算します。参加者コンテナはネットワークを無効化し、読み取り専用ファイルシステム、1 CPU、512 MiB、128 プロセスに制限します。
 
 ### Nav2 プラグインで操船する
 

@@ -63,6 +63,7 @@ class Nav2Policy(Node):
         self.last_position = None
         self.cmd = None
         self.cmd_time = 0.0
+        self.velocity_seen = False
         self.active_goal = None
         self.goal_handle = None
         self.goal_pending = False
@@ -82,6 +83,9 @@ class Nav2Policy(Node):
         return msg
 
     def velocity(self, msg):
+        if not self.velocity_seen:
+            self.get_logger().info("Nav2 controller velocity received")
+            self.velocity_seen = True
         self.cmd = msg
         self.cmd_time = time.monotonic()
 
@@ -174,6 +178,7 @@ class Nav2Policy(Node):
             return
         if not handle.accepted:
             return
+        self.get_logger().info("Nav2 navigation goal accepted")
         self.goal_handle = handle
         result = handle.get_result_async()
         result.add_done_callback(lambda f: self.goal_result(f, handle))
