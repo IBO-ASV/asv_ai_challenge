@@ -39,6 +39,7 @@ def start_nav2():
 
     params = merge(yaml.safe_load(base.read_text()), yaml.safe_load(overlay.read_text()))
     params["bt_navigator"]["ros__parameters"]["default_nav_to_pose_bt_xml"] = "/opt/ibo/nav2_simple.xml"
+    params["bt_navigator"]["ros__parameters"]["navigators"] = ["navigate_to_pose"]
     generated = Path("/tmp/asv_nav2_params.yaml")
     generated.write_text(yaml.safe_dump(params, sort_keys=False))
     return subprocess.Popen(
