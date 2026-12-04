@@ -6,15 +6,19 @@ jobs:
   nav2:
     runs-on: ubuntu-24.04
     timeout-minutes: 45
+    strategy:
+      matrix:
+        include:
+          - profile: navfn-dwb
+            overrides: /opt/ibo/nav2_overrides.yaml
+          - profile: smac-rpp
+            overrides: /opt/ibo/nav2_overrides_smac_rpp.yaml
     steps:
       - uses: actions/checkout@v4
         with:
           submodules: true
       - name: Build Nav2 participant
-        run: docker build -t ibo-nav2 -f ros2/Dockerfile --build-arg ASV_ROS_POLICY=/opt/ibo/nav2_controller.py .
-      - name: Inspect Fast CDR linkage
-        run: |
-          docker run --rm --entrypoint /bin/bash ibo-nav2 -lc 'source /opt/ibo/install/setup.bash; ldd /opt/ros/jazzy/lib/libnav2_msgs__rosidl_typesupport_fastrtps_c.so | grep -E "fastcdr|fastdds"; find /opt/ros /usr/lib /usr/local/lib -name "libfastcdr.so*" -print; echo "$LD_LIBRARY_PATH"'
+        run: docker build -t ibo-nav2 -f ros2/Dockerfile --build-arg ASV_ROS_POLICY=/opt/ibo/nav2_controller.py --build-arg ASV_NAV2_OVERRIDES=${{ matrix.overrides }} .
       - name: Run short stationkeeping trial
         run: |
           python3 - <<'PY'
@@ -45,5 +49,5 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: nav2-live-logs
+          name: nav2-live-logs-${{ matrix.profile }}
           path: runs/nav2-live/
