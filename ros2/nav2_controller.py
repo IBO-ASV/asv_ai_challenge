@@ -38,11 +38,12 @@ def start_nav2():
         return dst
 
     params = merge(yaml.safe_load(base.read_text()), yaml.safe_load(overlay.read_text()))
+    params["bt_navigator"]["ros__parameters"]["default_nav_to_pose_bt_xml"] = "/opt/ibo/nav2_simple.xml"
     generated = Path("/tmp/asv_nav2_params.yaml")
     generated.write_text(yaml.safe_dump(params, sort_keys=False))
     return subprocess.Popen(
-        ["ros2", "launch", "nav2_bringup", "navigation_launch.py",
-         f"params_file:={generated}", "use_sim_time:=False"],
+        ["ros2", "launch", "/opt/ibo/nav2_minimal.launch.py",
+         f"params_file:={generated}"],
         stdout=sys.stderr, stderr=sys.stderr,
     )
 
@@ -210,7 +211,7 @@ def main():
         rclpy.spin(node)
     finally:
         node.destroy_node()
-        rclpy.shutdown()
+        rclpy.try_shutdown()
         process.terminate()
         try:
             process.wait(timeout=3)

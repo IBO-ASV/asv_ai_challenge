@@ -5,7 +5,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends ros-jazzy-navig
     && rm -rf /var/lib/apt/lists/*
 COPY ros2/asv_interfaces src/asv_interfaces
 RUN source /opt/ros/jazzy/setup.bash && colcon build --merge-install --packages-select asv_interfaces
-COPY baseline.py ros2/controller.py ros2/velocity_controller.py ros2/njord_adapter.py ros2/relay.py ros2/nav2_controller.py ros2/nav2_geometry.py ros2/nav2_overrides*.yaml ./
+COPY baseline.py ros2/controller.py ros2/velocity_controller.py ros2/njord_adapter.py ros2/relay.py ros2/nav2_controller.py ros2/nav2_geometry.py ros2/nav2_minimal.launch.py ros2/nav2_simple.xml ros2/nav2_overrides*.yaml ./
 ARG ASV_ROS_POLICY=/opt/ibo/controller.py
 ARG ASV_NAV2_OVERRIDES=/opt/ibo/nav2_overrides.yaml
 ENV ROS_LOG_DIR=/tmp/ros/log
