@@ -93,7 +93,7 @@ def participant(policy, image=None, log_path=None):
     ]
     with container([
         "--network=none", "--read-only", "--cap-drop=ALL", "--security-opt=no-new-privileges",
-        "--user=65534:65534", "--pids-limit=48", "--memory=256m", "--memory-swap=256m",
+        "--user=65534:65534", "--pids-limit=128", "--memory=512m", "--memory-swap=512m",
         "--cpus=1", "--tmpfs=/tmp:size=16m,noexec,nosuid",
         "-e", "HOME=/tmp", "-e", "ROS_HOME=/tmp/ros", *program,
     ], subprocess.PIPE) as proc:
